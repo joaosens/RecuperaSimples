@@ -38,7 +38,10 @@ export function AccountingPortfolioPanel({ portfolio }: AccountingPortfolioPanel
             Consolidado de CNPJs da Contabilidade
           </h2>
           <p className="font-mono text-xs text-slate-500">
-            CNPJ Escritório: {formatCnpj(portfolio.tenant.firm_cnpj)} • Isolamento Multi-Tenant Ativo
+            {portfolio.tenant.firm_cnpj
+              ? `CNPJ Escritório: ${formatCnpj(portfolio.tenant.firm_cnpj)} • `
+              : ""}
+            Isolamento Multi-Tenant Ativo
           </p>
         </div>
 

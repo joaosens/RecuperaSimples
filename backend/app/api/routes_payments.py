@@ -20,6 +20,8 @@ from app.config import get_settings
 from app.db import get_session
 from app.models.entities import AccountingTenant, AuditCase
 from app.schemas.api import (
+    CheckoutCardRequest,
+    CheckoutCardResponse,
     CheckoutPixRequest,
     CheckoutPixResponse,
     UnlockAuditResponse,
@@ -31,6 +33,7 @@ from app.services_audit import is_audit_paid, normalize_cnpj
 router = APIRouter(tags=["payments"])
 
 MERCADOPAGO_PAYMENTS_URL = "https://api.mercadopago.com/v1/payments"
+MERCADOPAGO_PREFERENCES_URL = "https://api.mercadopago.com/checkout/preferences"
 DEFAULT_DEV_WEBHOOK_SECRET = "whsec_dev_sim_secret_2026"
 
 
@@ -97,6 +100,52 @@ def _build_mp_payment_json(
         body["notification_url"] = notification_url
     rest_json = json.dumps(body, ensure_ascii=False)
     raw = '{"transaction_amount": ' + amount_literal + ", " + rest_json[1:]
+    return raw.encode("utf-8")
+
+
+def _build_mp_preference_json(
+    *,
+    amount_cents: int,
+    title: str,
+    payer_email: str,
+    external_reference: str,
+    back_url: str,
+    include_auto_return: bool,
+    notification_url: str | None,
+) -> bytes:
+    """Serialize Mercado Pago Checkout Pro preference payload using Decimal without float."""
+    amount_dec = (Decimal(amount_cents) / Decimal(100)).quantize(Decimal("0.01"))
+    amount_literal = format(amount_dec, "f")
+
+    item_rest = json.dumps(
+        {
+            "title": title,
+            "quantity": 1,
+            "currency_id": "BRL",
+        },
+        ensure_ascii=False,
+    )
+    item_raw = '{"unit_price": ' + amount_literal + ", " + item_rest[1:]
+
+    outer_body: dict[str, Any] = {
+        "external_reference": external_reference,
+        "payer": {"email": payer_email},
+        "back_urls": {
+            "success": back_url,
+            "failure": back_url,
+            "pending": back_url,
+        },
+        "payment_methods": {
+            "installments": 12,
+        },
+    }
+    if include_auto_return:
+        outer_body["auto_return"] = "approved"
+    if notification_url:
+        outer_body["notification_url"] = notification_url
+
+    outer_rest = json.dumps(outer_body, ensure_ascii=False)
+    raw = '{"items": [' + item_raw + "], " + outer_rest[1:]
     return raw.encode("utf-8")
 
 
@@ -310,6 +359,137 @@ async def create_pix_checkout(
         amount_cents=audit_case.unlock_price_cents,
         pix_copy_paste=pix_code,
         pix_qr_base64=audit_case.pix_qr_base64,
+    )
+
+
+@router.post("/api/public/audits/{public_token}/checkout-card", response_model=CheckoutCardResponse)
+async def create_card_checkout(
+    public_token: str,
+    payload: Optional[CheckoutCardRequest] = None,
+    auth_tenant: Optional[AccountingTenant] = Depends(get_optional_auth_tenant),
+    session: Session = Depends(get_session),
+) -> CheckoutCardResponse:
+    """Create a Mercado Pago Checkout Pro preference for Credit Card payments (up to 12x)."""
+    audit_case = session.exec(
+        select(AuditCase).where(AuditCase.public_token == public_token)
+    ).first()
+    if audit_case is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Auditoria não encontrada.")
+    _verify_cross_tenant(audit_case, auth_tenant)
+
+    settings = get_settings()
+    frontend_base = settings.FRONTEND_PUBLIC_URL.strip().rstrip("/") or "http://localhost:3000"
+    audit_url = f"{frontend_base}/audits/{audit_case.public_token}"
+
+    req = payload or CheckoutCardRequest()
+    tenant = (
+        session.get(AccountingTenant, audit_case.tenant_id)
+        if audit_case.tenant_id is not None
+        else None
+    )
+    amount_cents = (
+        audit_case.unlock_price_cents
+        if audit_case.unlock_price_cents > 0
+        else settings.UNLOCK_PRICE_CENTS
+    )
+
+    if is_audit_paid(audit_case, tenant):
+        return CheckoutCardResponse(
+            public_token=audit_case.public_token,
+            payment_status="PAID",
+            payment_provider=audit_case.payment_provider or "MERCADOPAGO",
+            preference_id=audit_case.external_charge_id or f"paid_{audit_case.public_token}",
+            amount_cents=amount_cents,
+            checkout_url=audit_url,
+        )
+
+    mp_token = settings.MERCADOPAGO_ACCESS_TOKEN.strip()
+    if not mp_token:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Checkout de Cartão de Crédito indisponível: MERCADOPAGO_ACCESS_TOKEN não configurado.",
+        )
+
+    payer_email = (req.payer_email or "").strip() or "cliente@recuperasimples.com.br"
+    notification_url: str | None = None
+    public_api_url = settings.PUBLIC_API_URL.strip()
+    if public_api_url.lower().startswith("https://"):
+        base_api = public_api_url.rstrip("/")
+        wh_secret = settings.MERCADOPAGO_WEBHOOK_SECRET.strip()
+        notification_url = (
+            f"{base_api}/api/payments/webhook?token={wh_secret}"
+            if wh_secret
+            else f"{base_api}/api/payments/webhook"
+        )
+
+    payload_bytes = _build_mp_preference_json(
+        amount_cents=amount_cents,
+        title=f"Dossiê RecuperaSimples XML - {audit_case.company_name}"[:250],
+        payer_email=payer_email,
+        external_reference=audit_case.public_token,
+        back_url=audit_url,
+        include_auto_return=frontend_base.lower().startswith("https://"),
+        notification_url=notification_url,
+    )
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(
+                MERCADOPAGO_PREFERENCES_URL,
+                headers={
+                    "Authorization": f"Bearer {mp_token}",
+                    "Content-Type": "application/json",
+                },
+                content=payload_bytes,
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Falha de comunicação ao gerar checkout de cartão no Mercado Pago.",
+        ) from exc
+
+    if resp.status_code >= 400:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Mercado Pago recusou a criação da preferência de cartão (HTTP {resp.status_code}).",
+        )
+
+    try:
+        mp_data = resp.json()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Resposta inválida do Mercado Pago ao criar preferência de cartão.",
+        ) from exc
+
+    preference_id = str(mp_data.get("id") or "").strip() if isinstance(mp_data, dict) else ""
+    checkout_url = (
+        str(mp_data.get("init_point") or mp_data.get("sandbox_init_point") or "").strip()
+        if isinstance(mp_data, dict)
+        else ""
+    )
+    if not preference_id or not checkout_url:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Mercado Pago não retornou preferência ou URL de checkout válida.",
+        )
+
+    if audit_case.payment_status == "LOCKED":
+        audit_case.payment_status = "PENDING_CARD"
+    audit_case.payment_provider = "MERCADOPAGO"
+    if not audit_case.external_charge_id:
+        audit_case.external_charge_id = preference_id
+    session.add(audit_case)
+    session.commit()
+    session.refresh(audit_case)
+
+    return CheckoutCardResponse(
+        public_token=audit_case.public_token,
+        payment_status=audit_case.payment_status,
+        payment_provider="MERCADOPAGO",
+        preference_id=preference_id,
+        amount_cents=amount_cents,
+        checkout_url=checkout_url,
     )
 
 

@@ -1,19 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import {
   Building2,
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   FileSpreadsheet,
   FileText,
   Loader2,
   Lock,
   QrCode,
   ShieldCheck,
-  Sparkles,
-  Unlock,
 } from "lucide-react";
 import {
   LockedNcmFindingPreview,
@@ -24,8 +24,6 @@ import {
   getStoredAuthSession,
 } from "@/lib/api";
 import { formatCentsToBrl, formatCnpj, formatNcm } from "@/lib/formatters";
-
-const isProduction = process.env.NEXT_PUBLIC_ENV === "production";
 
 interface PaywallBlurTableProps {
   publicToken: string;
@@ -44,10 +42,10 @@ interface PaywallBlurTableProps {
   lockedCompetenciesCount: number;
   totalRecoverableCents: number;
   onCreateCheckout: (provider: "MERCADOPAGO" | "ASAAS" | "STRIPE") => Promise<void>;
-  onSimulatePix: () => Promise<void>;
-  onUnlock: (promoCode?: string) => Promise<void>;
+  onCreateCardCheckout: () => Promise<void>;
   onSaveWhiteLabel: (firmName: string, firmCnpj: string) => Promise<void>;
   unlocking: boolean;
+  cardLoading?: boolean;
 }
 
 export function PaywallBlurTable({
@@ -67,12 +65,11 @@ export function PaywallBlurTable({
   lockedCompetenciesCount,
   totalRecoverableCents,
   onCreateCheckout,
-  onSimulatePix,
-  onUnlock,
+  onCreateCardCheckout,
   onSaveWhiteLabel,
   unlocking,
+  cardLoading = false,
 }: PaywallBlurTableProps) {
-  const [promoCode, setPromoCode] = useState("");
   const [wlName, setWlName] = useState(whiteLabelFirmName || "");
   const [wlCnpj, setWlCnpj] = useState(
     whiteLabelFirmCnpj ? formatCnpj(whiteLabelFirmCnpj) : ""
@@ -80,6 +77,7 @@ export function PaywallBlurTable({
   const [downloadErr, setDownloadErr] = useState<string | null>(null);
   const [savingWl, setSavingWl] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
+  const [generatedQrDataUrl, setGeneratedQrDataUrl] = useState<string | null>(null);
 
   const handleCopyPix = async () => {
     if (!pixCopyPaste) return;
@@ -98,6 +96,34 @@ export function PaywallBlurTable({
     const rawCnpj = whiteLabelFirmCnpj || sess?.tenant.firm_cnpj || "";
     setWlCnpj(rawCnpj ? formatCnpj(rawCnpj) : "");
   }, [whiteLabelFirmName, whiteLabelFirmCnpj]);
+
+  useEffect(() => {
+    if (!pixCopyPaste || pixQrBase64) {
+      setGeneratedQrDataUrl(null);
+      return;
+    }
+    let active = true;
+    QRCode.toDataURL(pixCopyPaste, {
+      width: 220,
+      margin: 2,
+      errorCorrectionLevel: "M",
+    })
+      .then((url) => {
+        if (active) setGeneratedQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setGeneratedQrDataUrl(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [pixCopyPaste, pixQrBase64]);
+
+  const effectiveQrSrc = pixQrBase64
+    ? pixQrBase64.startsWith("data:")
+      ? pixQrBase64
+      : `data:image/png;base64,${pixQrBase64}`
+    : generatedQrDataUrl;
 
   const handleDownload = async (kind: "xlsx" | "pdf") => {
     setDownloadErr(null);
@@ -149,7 +175,7 @@ export function PaywallBlurTable({
             <p className="mt-1 text-xs text-slate-300">
               {isUnlocked
                 ? "Todos os códigos NCM, bases legais e downloads White-Label estão ativos."
-                : "Confira os 2 primeiros achados na calculadora. Os demais itens permanecem protegidos no servidor (HTTP 402) até status PAID."}
+                : "Confira os 2 primeiros achados na calculadora. Os demais itens permanecem protegidos no servidor (HTTP 402) até confirmação do pagamento."}
             </p>
           </div>
 
@@ -192,7 +218,7 @@ export function PaywallBlurTable({
                 type="text"
                 value={wlName}
                 onChange={(e) => setWlName(e.target.value)}
-                placeholder="Ex: Vanguarda Contabilidade Ltda"
+                placeholder="Nome do Escritório Contábil"
                 className="mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900"
               />
             </div>
@@ -309,7 +335,7 @@ export function PaywallBlurTable({
         </div>
       </div>
 
-      {/* Zona de Conversão Self-Serve (Checkout Pix Mercado Pago + Dev Simulação em ambiente local) */}
+      {/* Zona de Conversão Self-Serve (Pix Mercado Pago + Cartão de Crédito) */}
       {!isUnlocked && (
         <div className="rounded-2xl border-2 border-emerald-500/40 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-6 text-white shadow-lg">
           <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
@@ -326,10 +352,7 @@ export function PaywallBlurTable({
                 <span className="font-mono font-bold text-emerald-400 tabular-nums">
                   {formatCentsToBrl(totalRecoverableCents)}
                 </span>{" "}
-                nos 2 itens abertos.{" "}
-                {isProduction
-                  ? "Gere o QR Code Pix abaixo para liberar automaticamente após a confirmação do pagamento:"
-                  : "Gere o Pix ou simule a confirmação imediata em ambiente dev:"}
+                nos 2 itens abertos. Conclua o pagamento via Pix ou Cartão de Crédito para liberar imediatamente:
               </p>
               <ul className="grid gap-2 text-xs text-slate-200 sm:grid-cols-2">
                 <li className="flex items-center gap-2">
@@ -370,20 +393,20 @@ export function PaywallBlurTable({
                     <p className="font-bold text-indigo-900">
                       Pix Gerado ({externalChargeId})
                     </p>
-                    {pixQrBase64 && (
-                      <div className="flex justify-center">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <div className="flex justify-center">
+                      {effectiveQrSrc ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
                         <img
-                          src={
-                            pixQrBase64.startsWith("data:")
-                              ? pixQrBase64
-                              : `data:image/png;base64,${pixQrBase64}`
-                          }
+                          src={effectiveQrSrc}
                           alt="QR Code Pix"
                           className="h-44 w-44 rounded-lg border border-slate-200 bg-white p-1.5"
                         />
-                      </div>
-                    )}
+                      ) : (
+                        <div className="flex h-44 w-44 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400">
+                          <Loader2 className="h-6 w-6 animate-spin" />
+                        </div>
+                      )}
+                    </div>
                     <p className="break-all rounded border border-indigo-100 bg-white p-2 font-mono text-[10px] text-slate-700">
                       {pixCopyPaste}
                     </p>
@@ -414,47 +437,34 @@ export function PaywallBlurTable({
                 ) : (
                   <button
                     type="button"
-                    disabled={unlocking}
+                    disabled={unlocking || cardLoading}
                     onClick={() => void onCreateCheckout("MERCADOPAGO")}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-60"
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-60"
                   >
                     <QrCode className="h-4 w-4" />
                     {unlocking ? "Gerando QR Code Pix..." : "Gerar QR Code Pix (Mercado Pago)"}
                   </button>
                 )}
 
-                {!isProduction && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={unlocking}
-                      onClick={() => void onSimulatePix()}
-                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-60"
-                    >
-                      <Sparkles className="h-4 w-4" />
-                      {unlocking ? "Confirmando Pix..." : "Simular Confirmação Pix (Dev)"}
-                    </button>
+                <div className="relative flex items-center py-0.5">
+                  <div className="flex-grow border-t border-slate-200" />
+                  <span className="mx-2 shrink-0 text-[10px] font-semibold uppercase text-slate-400">
+                    ou
+                  </span>
+                  <div className="flex-grow border-t border-slate-200" />
+                </div>
 
-                    <div className="flex gap-2 pt-1">
-                      <input
-                        type="text"
-                        value={promoCode}
-                        onChange={(e) => setPromoCode(e.target.value)}
-                        placeholder="Cupom parceiro (opcional)"
-                        className="flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-800"
-                      />
-                      <button
-                        type="button"
-                        disabled={unlocking}
-                        onClick={() => void onUnlock(promoCode)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                      >
-                        <Unlock className="h-3.5 w-3.5" />
-                        Liberar
-                      </button>
-                    </div>
-                  </>
-                )}
+                <button
+                  type="button"
+                  disabled={cardLoading || unlocking}
+                  onClick={() => void onCreateCardCheckout()}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800 transition hover:bg-slate-100 disabled:opacity-60"
+                >
+                  <CreditCard className="h-4 w-4 text-indigo-700" />
+                  {cardLoading
+                    ? "Redirecionando ao Mercado Pago..."
+                    : "Pagar com Cartão de Crédito (até 12x)"}
+                </button>
               </div>
             </div>
           </div>

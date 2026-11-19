@@ -1,19 +1,40 @@
-FROM python:3.12-slim
+# syntax=docker/dockerfile:1
 
-WORKDIR /app
+FROM python:3.12-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-COPY backend/pyproject.toml /app/backend/pyproject.toml
-COPY backend/app /app/backend/app
-COPY scripts /app/scripts
-COPY sample_batches /app/sample_batches
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app/backend
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir .
+COPY backend/pyproject.toml /app/backend/pyproject.toml
+COPY backend/app /app/backend/app
+
+RUN pip install --upgrade pip && \
+    pip install .
+
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH"
+
+RUN groupadd --system --gid 1001 appgroup && \
+    useradd --system --uid 1001 --gid appgroup --no-create-home appuser
+
+WORKDIR /app/backend
+
+COPY --from=builder /opt/venv /opt/venv
+COPY --chown=appuser:appgroup backend/app /app/backend/app
+
+RUN chown appuser:appgroup /app/backend
+
+USER appuser
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]

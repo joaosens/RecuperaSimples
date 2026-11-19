@@ -23,7 +23,6 @@ import {
   fetchTenantPortfolio,
   getStoredAuthSession,
   listAudits,
-  runSampleAudit,
   uploadAuditBatch,
 } from "@/lib/api";
 import {
@@ -44,15 +43,14 @@ const RBT12_PRESETS = [
 export default function HomePage() {
   const router = useRouter();
 
-  const [companyName, setCompanyName] = useState("Farmácia Modelo Comércio Ltda");
-  const [cnpj, setCnpj] = useState("12.345.678/0001-90");
-  const [rbt12Input, setRbt12Input] = useState("1.200.000,00");
+  const [companyName, setCompanyName] = useState("");
+  const [cnpj, setCnpj] = useState("");
+  const [rbt12Input, setRbt12Input] = useState("");
   const [alreadySegPisCofins, setAlreadySegPisCofins] = useState(false);
   const [alreadySegIcmsSt, setAlreadySegIcmsSt] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
-  const [loadingSampleSlug, setLoadingSampleSlug] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [portfolio, setPortfolio] = useState<AuditListResponse | null>(null);
@@ -60,15 +58,33 @@ export default function HomePage() {
   const [portfolioError, setPortfolioError] = useState<string | null>(null);
   const [loadingPortfolio, setLoadingPortfolio] = useState(true);
 
-  const rbt12Cents = useMemo(() => {
-    const parsed = parseBrlInputToCents(rbt12Input);
-    return Math.max(1, Math.min(480_000_000, parsed || 120_000_000));
-  }, [rbt12Input]);
-
-  const ratePreview = useMemo(
-    () => calculateAnexo1Preview(rbt12Cents),
-    [rbt12Cents]
+  const parsedRbt12Cents = useMemo(
+    () => parseBrlInputToCents(rbt12Input),
+    [rbt12Input]
   );
+
+  const rbt12Cents = useMemo(() => {
+    if (parsedRbt12Cents <= 0) return 0;
+    return Math.min(480_000_000, parsedRbt12Cents);
+  }, [parsedRbt12Cents]);
+
+  const ratePreview = useMemo(() => {
+    if (rbt12Cents <= 0) {
+      return {
+        rbt12Cents: 0,
+        bracket: 1,
+        nominalRateBps: 400,
+        deductionCents: 0,
+        effectiveRateBps: 400,
+        effectiveRatePercent: "4,0000%",
+        pisShareBps: 276,
+        cofinsShareBps: 1274,
+        icmsShareBps: 3400,
+        sublimiteIcmsOutsideDas: false,
+      };
+    }
+    return calculateAnexo1Preview(rbt12Cents);
+  }, [rbt12Cents]);
 
   useEffect(() => {
     let active = true;
@@ -108,8 +124,12 @@ export default function HomePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    if (parsedRbt12Cents <= 0) {
+      setErrorMsg("Informe a Receita Bruta Acumulada em 12 Meses (RBT12) válida.");
+      return;
+    }
     if (files.length === 0) {
-      setErrorMsg("Selecione um arquivo .ZIP ou múltiplos .XMLs, ou clique em um dos lotes de teste abaixo.");
+      setErrorMsg("Selecione um arquivo .ZIP ou múltiplos .XMLs para iniciar a auditoria.");
       return;
     }
 
@@ -128,19 +148,6 @@ export default function HomePage() {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao processar lote XML.");
     } finally {
       setSubmitting(false);
-    }
-  };
-
-  const handleRunSample = async (slug: "drogaria" | "autopecas" | "bebidas") => {
-    setErrorMsg(null);
-    try {
-      setLoadingSampleSlug(slug);
-      const res = await runSampleAudit(slug, rbt12Cents);
-      router.push(`/audits/${res.public_token}`);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Erro ao executar lote de demonstração.");
-    } finally {
-      setLoadingSampleSlug(null);
     }
   };
 
@@ -188,6 +195,7 @@ export default function HomePage() {
                   required
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder="Ex: Razão Social da Empresa Ltda"
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
                 />
               </div>
@@ -213,7 +221,9 @@ export default function HomePage() {
                   Receita Bruta Acumulada em 12 Meses — RBT12 (R$)
                 </label>
                 <span className="font-mono text-xs font-semibold text-indigo-700 tabular-nums">
-                  Enquadrado na {ratePreview.bracket}ª Faixa ({ratePreview.effectiveRatePercent})
+                  {parsedRbt12Cents > 0
+                    ? `Enquadrado na ${ratePreview.bracket}ª Faixa (${ratePreview.effectiveRatePercent})`
+                    : "Informe o RBT12 para enquadrar a faixa"}
                 </span>
               </div>
               <input
@@ -221,6 +231,7 @@ export default function HomePage() {
                 required
                 value={rbt12Input}
                 onChange={(e) => setRbt12Input(e.target.value)}
+                placeholder="Ex: 1.200.000,00"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm font-semibold text-slate-900 tabular-nums focus:border-indigo-500 focus:outline-none"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -266,8 +277,6 @@ export default function HomePage() {
             <FiscalZipDropzone
               files={files}
               onFilesChange={setFiles}
-              onRunSample={handleRunSample}
-              loadingSampleSlug={loadingSampleSlug}
               disabled={submitting}
             />
 
@@ -280,7 +289,7 @@ export default function HomePage() {
 
             <button
               type="submit"
-              disabled={submitting || loadingSampleSlug !== null}
+              disabled={submitting}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-60"
             >
               {submitting ? (

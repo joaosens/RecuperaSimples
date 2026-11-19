@@ -65,6 +65,15 @@ export interface CheckoutPixResponse {
   pix_qr_base64: string | null;
 }
 
+export interface CheckoutCardResponse {
+  public_token: string;
+  payment_status: string;
+  payment_provider: string;
+  preference_id: string;
+  amount_cents: number;
+  checkout_url: string;
+}
+
 export interface UnlockedNcmFinding {
   ncm_code: string;
   formatted_ncm: string;
@@ -260,16 +269,6 @@ async function parseErrorDetail(res: Response): Promise<string> {
   return `Erro HTTP ${res.status}`;
 }
 
-export async function demoLogin(): Promise<AuthSession> {
-  const res = await fetch(`${API_BASE_URL}/api/auth/demo-login`, {
-    method: "POST",
-  });
-  if (!res.ok) throw new Error(await parseErrorDetail(res));
-  const data = (await res.json()) as AuthSession;
-  saveAuthSession(data);
-  return data;
-}
-
 export async function loginTenant(params: {
   email: string;
   password: string;
@@ -287,15 +286,19 @@ export async function loginTenant(params: {
 
 export async function registerTenant(params: {
   firm_name: string;
-  firm_cnpj: string;
-  full_name: string;
+  cnpj?: string;
   email: string;
   password: string;
 }): Promise<AuthSession> {
   const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
+    body: JSON.stringify({
+      firm_name: params.firm_name,
+      ...(params.cnpj?.trim() ? { cnpj: params.cnpj.trim() } : {}),
+      email: params.email,
+      password: params.password,
+    }),
   });
   if (!res.ok) throw new Error(await parseErrorDetail(res));
   const data = (await res.json()) as AuthSession;
@@ -372,19 +375,6 @@ export async function uploadAuditBatch(params: {
   return res.json();
 }
 
-export async function runSampleAudit(
-  slug: "drogaria" | "autopecas" | "bebidas",
-  rbt12Cents?: number
-): Promise<CreateAuditUploadResponse> {
-  const res = await fetch(`${API_BASE_URL}/api/audits/run-sample/${slug}`, {
-    method: "POST",
-    headers: getAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(rbt12Cents ? { rbt12_cents: rbt12Cents } : {}),
-  });
-  if (!res.ok) throw new Error(await parseErrorDetail(res));
-  return res.json();
-}
-
 export async function getPublicAudit(
   token: string
 ): Promise<PublicAuditResponse> {
@@ -419,44 +409,17 @@ export async function createPixCheckout(
   return res.json();
 }
 
-export async function simulatePixConfirmation(
-  token: string
-): Promise<{
-  public_token: string;
-  is_unlocked: boolean;
-  payment_status: string;
-  unlock_channel: string;
-  unlocked_at: string;
-}> {
-  const res = await fetch(
-    `${API_BASE_URL}/api/public/audits/${encodeURIComponent(token)}/simulate-pix`,
-    {
-      method: "POST",
-      headers: getAuthHeaders(),
-    }
-  );
-  if (!res.ok) throw new Error(await parseErrorDetail(res));
-  return res.json();
-}
-
-export async function unlockPublicAudit(
+export async function createCardCheckout(
   token: string,
-  promoCode?: string
-): Promise<{
-  public_token: string;
-  is_unlocked: boolean;
-  payment_status: string;
-  unlock_channel: string;
-  unlocked_at: string;
-}> {
+  payerEmail?: string
+): Promise<CheckoutCardResponse> {
   const res = await fetch(
-    `${API_BASE_URL}/api/public/audits/${encodeURIComponent(token)}/unlock`,
+    `${API_BASE_URL}/api/public/audits/${encodeURIComponent(token)}/checkout-card`,
     {
       method: "POST",
       headers: getAuthHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({
-        payment_method: "PIX_INSTANTANEO",
-        promo_code: promoCode?.trim() || null,
+        ...(payerEmail?.trim() ? { payer_email: payerEmail.trim() } : {}),
       }),
     }
   );

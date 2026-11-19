@@ -17,16 +17,13 @@ import { PgdasQuadrosPreview } from "@/components/PgdasQuadrosPreview";
 import {
   AUTH_EVENT_NAME,
   PublicAuditResponse,
+  createCardCheckout,
   createPixCheckout,
   getPublicAudit,
   getStoredAuthSession,
-  simulatePixConfirmation,
-  unlockPublicAudit,
   updateAuditWhiteLabel,
 } from "@/lib/api";
 import { formatCentsToBrl, formatCnpj } from "@/lib/formatters";
-
-const isProduction = process.env.NEXT_PUBLIC_ENV === "production";
 
 export default function AuditDetailPage() {
   const params = useParams<{ token: string }>();
@@ -35,6 +32,7 @@ export default function AuditDetailPage() {
   const [audit, setAudit] = useState<PublicAuditResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [unlocking, setUnlocking] = useState(false);
+  const [cardLoading, setCardLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
@@ -64,7 +62,11 @@ export default function AuditDetailPage() {
   const auditPaymentStatus = audit?.payment_status ?? "";
 
   useEffect(() => {
-    if (!token || auditUnlocked || auditPaymentStatus !== "PENDING_PIX") {
+    if (
+      !token ||
+      auditUnlocked ||
+      (auditPaymentStatus !== "PENDING_PIX" && auditPaymentStatus !== "PENDING_CARD")
+    ) {
       return;
     }
     let cancelled = false;
@@ -104,17 +106,22 @@ export default function AuditDetailPage() {
     }
   };
 
-  const handleSimulatePix = async () => {
-    if (!token || isProduction) return;
+  const handleCardCheckout = async () => {
+    if (!token) return;
     try {
-      setUnlocking(true);
+      setCardLoading(true);
       setPaymentError(null);
-      await simulatePixConfirmation(token);
-      setAudit(await getPublicAudit(token));
+      const payerEmail = getStoredAuthSession()?.user.email;
+      const res = await createCardCheckout(token, payerEmail);
+      if (res.checkout_url) {
+        window.location.href = res.checkout_url;
+      }
     } catch (err) {
-      setPaymentError(err instanceof Error ? err.message : "Erro ao simular confirmação Pix.");
+      setPaymentError(
+        err instanceof Error ? err.message : "Erro ao iniciar checkout com cartão."
+      );
     } finally {
-      setUnlocking(false);
+      setCardLoading(false);
     }
   };
 
@@ -122,21 +129,6 @@ export default function AuditDetailPage() {
     if (!token) return;
     await updateAuditWhiteLabel(token, { firm_name: firmName, firm_cnpj: firmCnpj });
     setAudit(await getPublicAudit(token));
-  };
-
-  const handleUnlock = async (promoCode?: string) => {
-    if (!token || isProduction) return;
-    try {
-      setUnlocking(true);
-      setPaymentError(null);
-      await unlockPublicAudit(token, promoCode);
-      const updated = await getPublicAudit(token);
-      setAudit(updated);
-    } catch (err) {
-      setPaymentError(err instanceof Error ? err.message : "Erro ao desbloquear dossiê.");
-    } finally {
-      setUnlocking(false);
-    }
   };
 
   if (loading) {
@@ -308,10 +300,10 @@ export default function AuditDetailPage() {
         lockedCompetenciesCount={audit.locked_competencies_count}
         totalRecoverableCents={audit.total_recoverable_cents}
         onCreateCheckout={handleCreateCheckout}
-        onSimulatePix={handleSimulatePix}
-        onUnlock={handleUnlock}
+        onCreateCardCheckout={handleCardCheckout}
         onSaveWhiteLabel={handleSaveWhiteLabel}
         unlocking={unlocking}
+        cardLoading={cardLoading}
       />
 
       {/* Quadros PGDAS-D Mês a Mês */}

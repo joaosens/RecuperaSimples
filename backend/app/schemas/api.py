@@ -211,13 +211,14 @@ class TenantUserOut(BaseModel):
 
 
 class AuthRegisterRequest(BaseModel):
-    """Cadastro de novo escritório contábil e usuário sócio."""
+    """Cadastro de novo escritório contábil e usuário administrador."""
 
     firm_name: str = Field(..., min_length=2, max_length=200)
-    firm_cnpj: str = Field(..., min_length=14, max_length=20)
-    full_name: str = Field(..., min_length=2, max_length=200)
+    cnpj: Optional[str] = Field(default=None, max_length=20)
+    firm_cnpj: Optional[str] = Field(default=None, max_length=20)
+    full_name: Optional[str] = Field(default=None, max_length=200)
     email: str = Field(..., min_length=5, max_length=200)
-    password: str = Field(..., min_length=6, max_length=128)
+    password: str = Field(..., min_length=8, max_length=128)
 
 
 class AuthLoginRequest(BaseModel):
@@ -307,6 +308,23 @@ class CheckoutPixResponse(BaseModel):
     amount_cents: int
     pix_copy_paste: str
     pix_qr_base64: Optional[str] = None
+
+
+class CheckoutCardRequest(BaseModel):
+    """Solicitação de preferência de pagamento por Cartão de Crédito (Mercado Pago)."""
+
+    payer_email: Optional[str] = Field(default=None, max_length=200)
+
+
+class CheckoutCardResponse(BaseModel):
+    """Payload de redirecionamento para checkout de Cartão de Crédito (Mercado Pago)."""
+
+    public_token: str
+    payment_status: str
+    payment_provider: str
+    preference_id: str
+    amount_cents: int
+    checkout_url: str
 
 
 class WebhookAckResponse(BaseModel):

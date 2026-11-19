@@ -15,14 +15,14 @@ from app.api.routes_ncm_tools import router as ncm_tools_router
 from app.api.routes_payments import router as payments_router
 from app.config import get_settings
 from app.db import engine, init_db
-from app.seed import run_seed
+from app.seed import seed_ncm_rules
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
     with Session(engine) as session:
-        run_seed(session, force_demo_audits=False)
+        seed_ncm_rules(session)
     yield
 
 

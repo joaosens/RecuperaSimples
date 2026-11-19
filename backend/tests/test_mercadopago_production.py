@@ -326,3 +326,171 @@ def test_production_blocks_unlock_demo_login_simulate_pix_and_unconfigured_check
     audit_state = client.get(f"/api/public/audits/{public_token}", headers=hdrs).json()
     assert audit_state["is_unlocked"] is False
     assert client.get(f"/api/public/audits/{public_token}/export-pdf", headers=hdrs).status_code == 402
+
+
+def test_startup_does_not_seed_fictitious_audits(client: TestClient) -> None:
+    """Startup only seeds NCM catalog and never populates fictitious audits in portfolio."""
+    audits_res = client.get("/api/audits")
+    assert audits_res.status_code == 200, audits_res.text
+    audits_data = audits_res.json()
+    assert audits_data["audits"] == []
+    assert audits_data["kpis"]["total_audits"] == 0
+
+    ncm_res = client.get("/api/tools/ncm-search", params={"q": "30049099"})
+    assert ncm_res.status_code == 200, ncm_res.text
+    assert ncm_res.json()["total_results"] >= 1
+
+
+def test_auth_register_optional_cnpj_password_validation_duplicate_409_and_jwt(
+    client: TestClient,
+) -> None:
+    # Password < 8 chars -> 422
+    short_pw = client.post(
+        "/api/auth/register",
+        json={
+            "firm_name": "Escritório Curto Ltda",
+            "email": "curto@escritorio.com.br",
+            "password": "1234567",
+        },
+    )
+    assert short_pw.status_code == 422
+
+    # Register without cnpj or full_name -> 201 + ADMIN + valid JWT + firm_cnpj == ""
+    reg_no_cnpj = client.post(
+        "/api/auth/register",
+        json={
+            "firm_name": "Nova Contabilidade Digital Ltda",
+            "email": "contato@novacontabil.com.br",
+            "password": "SenhaForte123!",
+        },
+    )
+    assert reg_no_cnpj.status_code == 201, reg_no_cnpj.text
+    reg_data = reg_no_cnpj.json()
+    assert reg_data["token_type"] == "bearer"
+    assert reg_data["access_token"]
+    assert reg_data["user"]["role"] == "ADMIN"
+    assert reg_data["user"]["email"] == "contato@novacontabil.com.br"
+    assert reg_data["tenant"]["firm_name"] == "Nova Contabilidade Digital Ltda"
+    assert reg_data["tenant"]["firm_cnpj"] == ""
+
+    me_res = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {reg_data['access_token']}"},
+    )
+    assert me_res.status_code == 200, me_res.text
+    assert me_res.json()["user"]["email"] == "contato@novacontabil.com.br"
+
+    # Register with formatted cnpj -> 201 + normalized 14 digits
+    reg_with_cnpj = client.post(
+        "/api/auth/register",
+        json={
+            "firm_name": "Fiscal Pro Assessoria Ltda",
+            "cnpj": "44.555.666/0001-77",
+            "email": "socio@fiscalpro.com.br",
+            "password": "SenhaForte456!",
+        },
+    )
+    assert reg_with_cnpj.status_code == 201, reg_with_cnpj.text
+    assert reg_with_cnpj.json()["tenant"]["firm_cnpj"] == "44555666000177"
+
+    # Duplicate email (case-insensitive) -> 409 Conflict
+    dup_res = client.post(
+        "/api/auth/register",
+        json={
+            "firm_name": "Outro Escritório",
+            "email": "CONTATO@novacontabil.com.br",
+            "password": "SenhaForte789!",
+        },
+    )
+    assert dup_res.status_code == 409
+
+    # Login returns identical payload shape
+    login_res = client.post(
+        "/api/auth/login",
+        json={
+            "email": "contato@novacontabil.com.br",
+            "password": "SenhaForte123!",
+        },
+    )
+    assert login_res.status_code == 200, login_res.text
+    login_data = login_res.json()
+    assert set(login_data.keys()) == {"access_token", "token_type", "user", "tenant"}
+    assert login_data["user"]["email"] == "contato@novacontabil.com.br"
+    assert login_data["tenant"]["id"] == reg_data["tenant"]["id"]
+
+
+def test_mercadopago_card_checkout_preference_zero_float(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "")
+    monkeypatch.setattr(settings, "MERCADOPAGO_WEBHOOK_SECRET", "mp_wh_card_secret")
+    monkeypatch.setattr(settings, "PUBLIC_API_URL", "https://api.recuperasimples.com.br")
+    monkeypatch.setattr(settings, "FRONTEND_PUBLIC_URL", "https://app.recuperasimples.com.br")
+
+    hdrs = _register_tenant_headers(client)
+    created = client.post("/api/audits/run-sample/drogaria", headers=hdrs)
+    assert created.status_code == 201, created.text
+    public_token = created.json()["public_token"]
+
+    # Without MERCADOPAGO_ACCESS_TOKEN -> 503
+    missing_tok = client.post(
+        f"/api/public/audits/{public_token}/checkout-card",
+        headers=hdrs,
+        json={"payer_email": "pagador@empresa.com.br"},
+    )
+    assert missing_tok.status_code == 503
+
+    monkeypatch.setattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-mp-card-token")
+    captured_requests: list[tuple[httpx.Request, bytes]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_requests.append((request, request.content))
+        return httpx.Response(
+            status_code=201,
+            json={
+                "id": "pref-987654",
+                "init_point": "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-987654",
+            },
+        )
+
+    real_async_client = httpx.AsyncClient
+    mock_transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        routes_payments_module.httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: real_async_client(*args, **{**kwargs, "transport": mock_transport}),
+    )
+
+    res = client.post(
+        f"/api/public/audits/{public_token}/checkout-card",
+        headers=hdrs,
+        json={"payer_email": "pagador@empresa.com.br"},
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["public_token"] == public_token
+    assert data["payment_provider"] == "MERCADOPAGO"
+    assert data["preference_id"] == "pref-987654"
+    assert data["amount_cents"] == settings.UNLOCK_PRICE_CENTS
+    assert (
+        data["checkout_url"]
+        == "https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-987654"
+    )
+
+    req, raw_body = captured_requests[0]
+    assert req.method == "POST"
+    assert str(req.url) == "https://api.mercadopago.com/checkout/preferences"
+    assert req.headers["authorization"] == "Bearer APP_USR-mp-card-token"
+    assert b'"unit_price": 297.00' in raw_body
+    body = json.loads(raw_body)
+    assert Decimal(str(body["items"][0]["unit_price"])) == Decimal("297.00")
+    assert body["external_reference"] == public_token
+    assert body["back_urls"]["success"] == f"https://app.recuperasimples.com.br/audits/{public_token}"
+    assert body["auto_return"] == "approved"
+    assert (
+        body["notification_url"]
+        == "https://api.recuperasimples.com.br/api/payments/webhook?token=mp_wh_card_secret"
+    )

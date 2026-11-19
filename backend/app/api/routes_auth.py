@@ -72,8 +72,14 @@ def register_tenant(
     payload: AuthRegisterRequest,
     session: Session = Depends(get_session),
 ) -> AuthSessionResponse:
-    """Create a new AccountingTenant + partner TenantUser and issue a JWT token."""
+    """Create a new AccountingTenant + admin TenantUser and issue a JWT token."""
     clean_email = payload.email.strip().lower()
+    if "@" not in clean_email:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Informe um e-mail válido.",
+        )
+
     existing = session.exec(select(TenantUser).where(TenantUser.email == clean_email)).first()
     if existing is not None:
         raise HTTPException(
@@ -82,20 +88,24 @@ def register_tenant(
         )
 
     firm_name = payload.firm_name.strip()
-    full_name = payload.full_name.strip()
-    if not firm_name or not full_name:
+    if not firm_name:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Razão social do escritório e nome completo são obrigatórios.",
+            detail="Razão social do escritório é obrigatória.",
         )
+    full_name = (payload.full_name or "").strip() or firm_name
 
-    try:
-        clean_cnpj = normalize_cnpj(payload.firm_cnpj)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
+    raw_cnpj = ((payload.cnpj if payload.cnpj is not None else payload.firm_cnpj) or "").strip()
+    if raw_cnpj:
+        try:
+            clean_cnpj = normalize_cnpj(raw_cnpj)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
+    else:
+        clean_cnpj = ""
 
     tenant = AccountingTenant(
         slug=_slugify(firm_name),
@@ -111,7 +121,7 @@ def register_tenant(
         email=clean_email,
         full_name=full_name,
         password_hash=hash_password(payload.password),
-        role="PARTNER",
+        role="ADMIN",
     )
     session.add(user)
     session.commit()
