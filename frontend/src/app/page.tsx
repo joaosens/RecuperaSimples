@@ -16,6 +16,7 @@ import {
 import { AccountingPortfolioPanel } from "@/components/AccountingPortfolioPanel";
 import { EffectiveRateCard } from "@/components/EffectiveRateCard";
 import { FiscalZipDropzone } from "@/components/FiscalZipDropzone";
+import { InteractiveDemoPreview } from "@/components/InteractiveDemoPreview";
 import {
   AUTH_EVENT_NAME,
   AuditListResponse,
@@ -173,6 +174,7 @@ export default function HomePage() {
           </div>
 
           <form
+            id="real-audit-form"
             onSubmit={handleSubmit}
             className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
           >
@@ -353,6 +355,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      <InteractiveDemoPreview />
 
       {tenantPortfolio && <AccountingPortfolioPanel portfolio={tenantPortfolio} />}
 

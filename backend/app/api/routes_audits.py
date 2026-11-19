@@ -271,7 +271,7 @@ def unlock_public_audit(
 ) -> UnlockAuditResponse:
     """Confirm Pix / partner checkout and mark audit PAID."""
     settings = get_settings()
-    if settings.ENV.strip().lower() in {"production", "prod"}:
+    if settings.is_production:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Desbloqueio direto desabilitado em produção. A liberação exige confirmação via gateway/webhook Pix.",

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import hmac
 import io
 import re
 import zipfile
@@ -10,11 +12,13 @@ import zlib
 from decimal import Decimal
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 from sqlmodel import SQLModel, create_engine
 
+import app.api.routes_payments as routes_payments_module
 import app.db as db_module
 from app.auth import create_access_token
 from app.config import get_settings
@@ -160,7 +164,10 @@ def test_multitenant_jwt_auth_isolation_and_portfolio(client: TestClient, tmp_pa
     assert client.get(f"/api/public/audits/{token_a_audit}/export-xlsx", headers=hdr_b).status_code == 403
 
 
-def test_paywall_402_checkout_webhooks_simulate_pix_and_whitelabel_pdf(client: TestClient) -> None:
+def test_paywall_402_checkout_webhooks_simulate_pix_and_whitelabel_pdf(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     settings = get_settings()
     reg = client.post(
         "/api/auth/register",
@@ -190,34 +197,62 @@ def test_paywall_402_checkout_webhooks_simulate_pix_and_whitelabel_pdf(client: T
     assert client.get(f"/api/public/audits/{tok1}/export-pdf", headers=hdrs).status_code == 402
     assert client.get(f"/api/public/audits/{tok1}/export-xlsx", headers=hdrs).status_code == 402
 
-    # Checkout -> PENDING_PIX -> still HTTP 402
+    # Checkout dev fallback -> PENDING_PIX -> still HTTP 402
     chk = client.post(
         f"/api/public/audits/{tok1}/checkout",
         headers=hdrs,
-        json={"provider": "ASAAS"},
+        json={"provider": "MERCADOPAGO"},
     )
     assert chk.status_code == 200
     chk_json = chk.json()
     assert chk_json["payment_status"] == "PENDING_PIX"
+    assert chk_json["payment_provider"] == "MERCADOPAGO"
     assert chk_json["pix_copy_paste"].startswith("000201")
     assert client.get(f"/api/public/audits/{tok1}/export-pdf", headers=hdrs).status_code == 402
 
+    # Configure Mercado Pago webhook secret + access token for webhook verification
+    monkeypatch.setattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-hardening-test-token")
+    monkeypatch.setattr(settings, "MERCADOPAGO_WEBHOOK_SECRET", "mp_hardening_wh_secret")
+
     # Webhook with invalid secret -> 401
     bad_wh = client.post(
-        "/api/webhooks/payments",
-        headers={"x-webhook-secret": "wrong-secret"},
-        json={"event": "PAYMENT_CONFIRMED", "payment": {"externalReference": tok1}},
+        "/api/payments/webhook?token=wrong-secret",
+        json={"type": "payment", "data": {"id": "777001"}},
     )
     assert bad_wh.status_code == 401
 
-    # Valid Asaas webhook -> PAID + exports 200
+    a2 = client.post("/api/audits/run-sample/autopecas", headers=hdrs).json()
+    tok2 = a2["public_token"]
+
+    payment_ref_map = {
+        "777001": tok1,
+        "777002": tok2,
+    }
+
+    def mp_handler(request: httpx.Request) -> httpx.Response:
+        pid = str(request.url).rsplit("/", 1)[-1]
+        ref = payment_ref_map.get(pid, "")
+        return httpx.Response(
+            status_code=200,
+            json={
+                "id": int(pid),
+                "status": "approved",
+                "external_reference": ref,
+            },
+        )
+
+    real_async_client = httpx.AsyncClient
+    mock_transport = httpx.MockTransport(mp_handler)
+    monkeypatch.setattr(
+        routes_payments_module.httpx,
+        "AsyncClient",
+        lambda *args, **kwargs: real_async_client(*args, **{**kwargs, "transport": mock_transport}),
+    )
+
+    # Valid Mercado Pago webhook via token -> PAID + exports 200
     ok_wh = client.post(
-        "/api/webhooks/payments",
-        headers={"asaas-access-token": settings.PAYMENT_WEBHOOK_SECRET},
-        json={
-            "event": "PAYMENT_CONFIRMED",
-            "payment": {"id": chk_json["external_charge_id"], "externalReference": tok1},
-        },
+        "/api/payments/webhook?token=mp_hardening_wh_secret",
+        json={"type": "payment", "data": {"id": "777001"}},
     )
     assert ok_wh.status_code == 200
     assert ok_wh.json()["payment_status"] == "PAID"
@@ -238,19 +273,22 @@ def test_paywall_402_checkout_webhooks_simulate_pix_and_whitelabel_pdf(client: T
     assert "Alpha White-Label" in pdf_text
     assert "99.888.777/0001-66" in pdf_text
 
-    # Audit 2 -> Stripe checkout webhook
-    a2 = client.post("/api/audits/run-sample/autopecas", headers=hdrs).json()
-    tok2 = a2["public_token"]
-    wh_stripe = client.post(
+    # Audit 2 -> Mercado Pago HMAC-SHA256 x-signature webhook on alias route
+    ts = "1731990000"
+    req_id = "req-hardening-2"
+    manifest = f"id:777002;request-id:{req_id};ts:{ts};"
+    v1_sig = hmac.new(
+        b"mp_hardening_wh_secret",
+        manifest.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    wh_mp_hmac = client.post(
         "/api/webhooks/payments",
-        headers={"stripe-signature": settings.PAYMENT_WEBHOOK_SECRET},
-        json={
-            "type": "checkout.session.completed",
-            "data": {"object": {"id": "cs_test_123", "client_reference_id": tok2}},
-        },
+        headers={"x-signature": f"ts={ts},v1={v1_sig}", "x-request-id": req_id},
+        json={"type": "payment", "data": {"id": "777002"}},
     )
-    assert wh_stripe.status_code == 200
-    assert wh_stripe.json()["payment_status"] == "PAID"
+    assert wh_mp_hmac.status_code == 200
+    assert wh_mp_hmac.json()["payment_status"] == "PAID"
 
     # Audit 3 -> Dev Simulate Pix button
     a3 = client.post("/api/audits/run-sample/bebidas", headers=hdrs).json()

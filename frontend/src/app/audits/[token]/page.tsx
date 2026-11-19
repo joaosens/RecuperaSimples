@@ -90,7 +90,7 @@ export default function AuditDetailPage() {
   }, [token, auditUnlocked, auditPaymentStatus]);
 
   const handleCreateCheckout = async (
-    provider: "MERCADOPAGO" | "ASAAS" | "STRIPE" = "MERCADOPAGO"
+    provider: "MERCADOPAGO" = "MERCADOPAGO"
   ) => {
     if (!token) return;
     try {

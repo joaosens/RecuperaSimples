@@ -5,6 +5,16 @@ export const API_BASE_URL =
 
 export const AUTH_STORAGE_KEY = "recuperasimples_auth_session";
 export const AUTH_EVENT_NAME = "recuperasimples-auth-changed";
+export const OPEN_AUTH_MODAL_EVENT = "recuperasimples-open-auth-modal";
+
+export function openAuthModal(mode: "login" | "register" = "register"): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<{ mode: "login" | "register" }>(OPEN_AUTH_MODAL_EVENT, {
+      detail: { mode },
+    })
+  );
+}
 
 export interface TenantSummary {
   id: number;
@@ -391,7 +401,7 @@ export async function getPublicAudit(
 
 export async function createPixCheckout(
   token: string,
-  provider: "MERCADOPAGO" | "ASAAS" | "STRIPE" = "MERCADOPAGO",
+  provider: "MERCADOPAGO" = "MERCADOPAGO",
   payerEmail?: string
 ): Promise<CheckoutPixResponse> {
   const res = await fetch(

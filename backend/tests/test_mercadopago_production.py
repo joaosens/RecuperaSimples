@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -59,10 +60,10 @@ def test_mercadopago_pix_checkout_creates_qr_and_persists(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = get_settings()
-    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "API_DOMAIN", "api.recuperasimples.com.br")
+    monkeypatch.setattr(settings, "APP_DOMAIN", "app.recuperasimples.com.br")
     monkeypatch.setattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-mp-test-token-001")
     monkeypatch.setattr(settings, "MERCADOPAGO_WEBHOOK_SECRET", "mp_wh_secret_999")
-    monkeypatch.setattr(settings, "PUBLIC_API_URL", "https://api.recuperasimples.com.br")
 
     hdrs = _register_tenant_headers(client)
     created = client.post("/api/audits/run-sample/drogaria", headers=hdrs)
@@ -117,9 +118,9 @@ def test_mercadopago_pix_checkout_creates_qr_and_persists(
     assert str(req1.url) == "https://api.mercadopago.com/v1/payments"
     assert req1.headers["authorization"] == "Bearer APP_USR-mp-test-token-001"
     assert req1.headers["x-idempotency-key"] == f"{public_token}-1"
-    assert b'"transaction_amount": 297.00' in raw1
+    assert b'"transaction_amount": 1.00' in raw1
     body1 = json.loads(raw1)
-    assert Decimal(str(body1["transaction_amount"])) == Decimal("297.00")
+    assert Decimal(str(body1["transaction_amount"])) == Decimal("1.00")
     assert body1["payment_method_id"] == "pix"
     assert body1["external_reference"] == public_token
     assert (
@@ -139,8 +140,8 @@ def test_mercadopago_pix_checkout_creates_qr_and_persists(
     assert client.get(f"/api/public/audits/{public_token}/export-xlsx", headers=hdrs).status_code == 402
     assert client.get(f"/api/public/audits/{public_token}/export-pdf", headers=hdrs).status_code == 402
 
-    # 2ª tentativa sem payer_email e com PUBLIC_API_URL HTTP (não-HTTPS omite notification_url)
-    monkeypatch.setattr(settings, "PUBLIC_API_URL", "http://localhost:8000")
+    # 2ª tentativa sem payer_email e com API_DOMAIN local HTTP (não-HTTPS omite notification_url)
+    monkeypatch.setattr(settings, "API_DOMAIN", "localhost:8000")
     chk2 = client.post(
         f"/api/public/audits/{public_token}/checkout",
         headers=hdrs,
@@ -159,7 +160,8 @@ def test_mercadopago_webhook_verification_unlock_and_idempotency(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = get_settings()
-    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "API_DOMAIN", "api.recuperasimples.com.br")
+    monkeypatch.setattr(settings, "APP_DOMAIN", "app.recuperasimples.com.br")
     monkeypatch.setattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-mp-wh-token")
     monkeypatch.setattr(settings, "MERCADOPAGO_WEBHOOK_SECRET", "mp_secret_key_prod")
 
@@ -285,14 +287,21 @@ def test_mercadopago_webhook_verification_unlock_and_idempotency(
     assert audit_final["unlocked_at"] == unlocked_at_first
 
 
-@pytest.mark.parametrize("env_val", ["production", "prod"])
+@pytest.mark.parametrize(
+    "prod_overrides",
+    [
+        {"API_DOMAIN": "api.recuperasimples.com.br", "APP_DOMAIN": "app.recuperasimples.com.br"},
+        {"DATABASE_URL": "postgresql+psycopg://recuperasimples:recuperasimples@postgres:5432/recuperasimples"},
+    ],
+)
 def test_production_blocks_unlock_demo_login_simulate_pix_and_unconfigured_checkout(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
-    env_val: str,
+    prod_overrides: dict[str, str],
 ) -> None:
     settings = get_settings()
-    monkeypatch.setattr(settings, "ENV", env_val)
+    for key, val in prod_overrides.items():
+        monkeypatch.setattr(settings, key, val)
     monkeypatch.setattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "")
 
     hdrs = _register_tenant_headers(client)
@@ -424,11 +433,10 @@ def test_mercadopago_card_checkout_preference_zero_float(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     settings = get_settings()
-    monkeypatch.setattr(settings, "ENV", "production")
+    monkeypatch.setattr(settings, "API_DOMAIN", "api.recuperasimples.com.br")
+    monkeypatch.setattr(settings, "APP_DOMAIN", "app.recuperasimples.com.br")
     monkeypatch.setattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "")
     monkeypatch.setattr(settings, "MERCADOPAGO_WEBHOOK_SECRET", "mp_wh_card_secret")
-    monkeypatch.setattr(settings, "PUBLIC_API_URL", "https://api.recuperasimples.com.br")
-    monkeypatch.setattr(settings, "FRONTEND_PUBLIC_URL", "https://app.recuperasimples.com.br")
 
     hdrs = _register_tenant_headers(client)
     created = client.post("/api/audits/run-sample/drogaria", headers=hdrs)
@@ -484,9 +492,9 @@ def test_mercadopago_card_checkout_preference_zero_float(
     assert req.method == "POST"
     assert str(req.url) == "https://api.mercadopago.com/checkout/preferences"
     assert req.headers["authorization"] == "Bearer APP_USR-mp-card-token"
-    assert b'"unit_price": 297.00' in raw_body
+    assert b'"unit_price": 1.00' in raw_body
     body = json.loads(raw_body)
-    assert Decimal(str(body["items"][0]["unit_price"])) == Decimal("297.00")
+    assert Decimal(str(body["items"][0]["unit_price"])) == Decimal("1.00")
     assert body["external_reference"] == public_token
     assert body["back_urls"]["success"] == f"https://app.recuperasimples.com.br/audits/{public_token}"
     assert body["auto_return"] == "approved"
@@ -494,3 +502,75 @@ def test_mercadopago_card_checkout_preference_zero_float(
         body["notification_url"]
         == "https://api.recuperasimples.com.br/api/payments/webhook?token=mp_wh_card_secret"
     )
+
+
+def test_first_boot_empty_webhook_secret_warns_and_activates_when_set(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "API_DOMAIN", "api.recuperasimples.com.br")
+    monkeypatch.setattr(settings, "APP_DOMAIN", "app.recuperasimples.com.br")
+    monkeypatch.setattr(settings, "MERCADOPAGO_WEBHOOK_SECRET", "")
+    monkeypatch.setattr(settings, "MERCADOPAGO_ACCESS_TOKEN", "APP_USR-boot-test")
+
+    db_file = tmp_path / "test_first_boot.db"
+    test_engine = create_engine(
+        f"sqlite:///{db_file.as_posix()}",
+        connect_args={"check_same_thread": False},
+    )
+    monkeypatch.setattr(db_module, "engine", test_engine)
+
+    import app.main as main_module
+
+    monkeypatch.setattr(main_module, "engine", test_engine)
+    SQLModel.metadata.create_all(test_engine)
+
+    app = create_app()
+    with caplog.at_level(logging.WARNING, logger="app.main"):
+        with TestClient(app) as tc:
+            assert tc.get("/api/health").status_code == 200
+            assert any("MERCADOPAGO_WEBHOOK_SECRET" in rec.message for rec in caplog.records)
+
+            hdrs = _register_tenant_headers(tc)
+            created = tc.post("/api/audits/run-sample/drogaria", headers=hdrs)
+            assert created.status_code == 201
+            public_token = created.json()["public_token"]
+
+            # Enquanto MERCADOPAGO_WEBHOOK_SECRET estiver vazio, webhooks retornam 401
+            unconfigured_wh = tc.post(
+                "/api/payments/webhook",
+                json={"type": "payment", "data": {"id": "555444333"}},
+            )
+            assert unconfigured_wh.status_code == 401
+
+            # Após preencher MERCADOPAGO_WEBHOOK_SECRET, validação funciona normalmente
+            monkeypatch.setattr(settings, "MERCADOPAGO_WEBHOOK_SECRET", "mp_secret_after_boot")
+
+            def handler(_request: httpx.Request) -> httpx.Response:
+                return httpx.Response(
+                    status_code=200,
+                    json={
+                        "id": 555444333,
+                        "status": "approved",
+                        "external_reference": public_token,
+                    },
+                )
+
+            real_async_client = httpx.AsyncClient
+            mock_transport = httpx.MockTransport(handler)
+            monkeypatch.setattr(
+                routes_payments_module.httpx,
+                "AsyncClient",
+                lambda *args, **kwargs: real_async_client(
+                    *args, **{**kwargs, "transport": mock_transport}
+                ),
+            )
+
+            ok_wh = tc.post(
+                "/api/payments/webhook?token=mp_secret_after_boot",
+                json={"type": "payment", "data": {"id": "555444333"}},
+            )
+            assert ok_wh.status_code == 200
+            assert ok_wh.json()["payment_status"] == "PAID"

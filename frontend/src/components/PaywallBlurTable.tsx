@@ -41,7 +41,7 @@ interface PaywallBlurTableProps {
   totalFindingsCount: number;
   lockedCompetenciesCount: number;
   totalRecoverableCents: number;
-  onCreateCheckout: (provider: "MERCADOPAGO" | "ASAAS" | "STRIPE") => Promise<void>;
+  onCreateCheckout: (provider: "MERCADOPAGO") => Promise<void>;
   onCreateCardCheckout: () => Promise<void>;
   onSaveWhiteLabel: (firmName: string, firmCnpj: string) => Promise<void>;
   unlocking: boolean;

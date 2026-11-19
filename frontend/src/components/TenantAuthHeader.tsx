@@ -6,6 +6,7 @@ import { Building2, LogIn, LogOut, Settings2, X } from "lucide-react";
 import {
   AUTH_EVENT_NAME,
   AuthSession,
+  OPEN_AUTH_MODAL_EVENT,
   getStoredAuthSession,
   loginTenant,
   registerTenant,
@@ -42,8 +43,18 @@ export function TenantAuthHeader() {
       }
     };
     sync();
+    const onOpenAuthModal = (event: Event) => {
+      const customEvent = event as CustomEvent<{ mode?: "login" | "register" }>;
+      setMode(customEvent.detail?.mode ?? "register");
+      setErrorMsg(null);
+      setAuthModalOpen(true);
+    };
     window.addEventListener(AUTH_EVENT_NAME, sync);
-    return () => window.removeEventListener(AUTH_EVENT_NAME, sync);
+    window.addEventListener(OPEN_AUTH_MODAL_EVENT, onOpenAuthModal);
+    return () => {
+      window.removeEventListener(AUTH_EVENT_NAME, sync);
+      window.removeEventListener(OPEN_AUTH_MODAL_EVENT, onOpenAuthModal);
+    };
   }, []);
 
   useEffect(() => {

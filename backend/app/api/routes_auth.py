@@ -177,7 +177,7 @@ def login_tenant(
 def demo_login(session: Session = Depends(get_session)) -> AuthSessionResponse:
     """1-click login with pre-populated Demo Accounting Firm account."""
     settings = get_settings()
-    if settings.ENV.strip().lower() in {"production", "prod"}:
+    if settings.is_production:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Login de demonstração desabilitado em produção.",

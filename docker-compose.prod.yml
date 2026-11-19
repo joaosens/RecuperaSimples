@@ -3,17 +3,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-recuperasimples}
-      POSTGRES_USER: ${POSTGRES_USER:-recuperasimples}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_in_env_prod}
+      POSTGRES_DB: recuperasimples
+      POSTGRES_USER: recuperasimples
+      POSTGRES_PASSWORD: recuperasimples
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "pg_isready -U ${POSTGRES_USER:-recuperasimples} -d ${POSTGRES_DB:-recuperasimples}",
-        ]
+      test: ["CMD-SHELL", "pg_isready -U recuperasimples -d recuperasimples"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -26,21 +22,17 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     restart: unless-stopped
-    env_file:
-      - path: .env.prod
-        required: false
     environment:
-      ENV: ${ENV:-production}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-recuperasimples}:${POSTGRES_PASSWORD:-changeme_in_env_prod}@postgres:5432/${POSTGRES_DB:-recuperasimples}
-      PUBLIC_API_URL: https://${API_DOMAIN:-api.example.com}
-      FRONTEND_PUBLIC_URL: https://${APP_DOMAIN:-app.example.com}
-      CORS_ORIGINS: https://${APP_DOMAIN:-app.example.com}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://recuperasimples:recuperasimples@postgres:5432/recuperasimples}
+      APP_DOMAIN: ${APP_DOMAIN:-app.example.com}
+      API_DOMAIN: ${API_DOMAIN:-api.example.com}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-changeme_jwt_secret_in_env_prod}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-changeme_payment_webhook_secret}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://app.example.com}
       MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
       MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
-      UNLOCK_PRICE_CENTS: ${UNLOCK_PRICE_CENTS:-29700}
+      UNLOCK_PRICE_CENTS: ${UNLOCK_PRICE_CENTS:-100}
       REFERENCE_COMPETENCY: ${REFERENCE_COMPETENCY:-2026-11}
       MAX_ZIP_UNCOMPRESSED_MB: ${MAX_ZIP_UNCOMPRESSED_MB:-200}
       MAX_ZIP_FILES: ${MAX_ZIP_FILES:-5000}
@@ -68,12 +60,10 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         NEXT_PUBLIC_API_URL: https://${API_DOMAIN:-api.example.com}
-        NEXT_PUBLIC_ENV: ${NEXT_PUBLIC_ENV:-production}
     restart: unless-stopped
     environment:
       NODE_ENV: production
       NEXT_PUBLIC_API_URL: https://${API_DOMAIN:-api.example.com}
-      NEXT_PUBLIC_ENV: ${NEXT_PUBLIC_ENV:-production}
     depends_on:
       backend:
         condition: service_healthy

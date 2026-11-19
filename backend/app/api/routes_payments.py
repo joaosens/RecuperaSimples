@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import re
 import secrets
 from datetime import datetime, timezone
@@ -31,10 +32,10 @@ from app.schemas.api import (
 from app.services_audit import is_audit_paid, normalize_cnpj
 
 router = APIRouter(tags=["payments"])
+logger = logging.getLogger(__name__)
 
 MERCADOPAGO_PAYMENTS_URL = "https://api.mercadopago.com/v1/payments"
 MERCADOPAGO_PREFERENCES_URL = "https://api.mercadopago.com/checkout/preferences"
-DEFAULT_DEV_WEBHOOK_SECRET = "whsec_dev_sim_secret_2026"
 
 
 def _verify_cross_tenant(audit_case: AuditCase, auth_tenant: Optional[AccountingTenant]) -> None:
@@ -241,7 +242,7 @@ async def create_pix_checkout(
         payer_email = (req.payer_email or "").strip() or "cliente@recuperasimples.com.br"
 
         notification_url: str | None = None
-        public_api_url = settings.PUBLIC_API_URL.strip()
+        public_api_url = settings.public_api_url.strip()
         if public_api_url.lower().startswith("https://"):
             base_api = public_api_url.rstrip("/")
             wh_secret = settings.MERCADOPAGO_WEBHOOK_SECRET.strip()
@@ -332,11 +333,9 @@ async def create_pix_checkout(
             detail="Gateway Pix Mercado Pago não configurado em produção (MERCADOPAGO_ACCESS_TOKEN ausente).",
         )
 
-    provider = req.provider.strip().upper() if req.provider and req.provider.strip() else "ASAAS"
-    if provider not in {"MERCADOPAGO", "ASAAS", "STRIPE"}:
-        provider = "ASAAS"
+    provider = "MERCADOPAGO"
 
-    charge_id = audit_case.external_charge_id or f"pay_{provider.lower()}_{secrets.token_hex(6)}"
+    charge_id = audit_case.external_charge_id or f"pay_mercadopago_{secrets.token_hex(6)}"
     pix_code = audit_case.pix_copy_paste or _generate_pix_emv(
         charge_id,
         audit_case.unlock_price_cents,
@@ -378,7 +377,7 @@ async def create_card_checkout(
     _verify_cross_tenant(audit_case, auth_tenant)
 
     settings = get_settings()
-    frontend_base = settings.FRONTEND_PUBLIC_URL.strip().rstrip("/") or "http://localhost:3000"
+    frontend_base = settings.frontend_public_url.strip().rstrip("/") or "http://localhost:3000"
     audit_url = f"{frontend_base}/audits/{audit_case.public_token}"
 
     req = payload or CheckoutCardRequest()
@@ -412,7 +411,7 @@ async def create_card_checkout(
 
     payer_email = (req.payer_email or "").strip() or "cliente@recuperasimples.com.br"
     notification_url: str | None = None
-    public_api_url = settings.PUBLIC_API_URL.strip()
+    public_api_url = settings.public_api_url.strip()
     if public_api_url.lower().startswith("https://"):
         base_api = public_api_url.rstrip("/")
         wh_secret = settings.MERCADOPAGO_WEBHOOK_SECRET.strip()
@@ -518,7 +517,7 @@ def simulate_pix_confirmation(
     _mark_audit_paid(
         session,
         audit_case,
-        provider="ASAAS_PIX_SIM",
+        provider="MERCADOPAGO_PIX_SIM",
         channel="DEV_SIMULATE_PIX",
         charge_id=charge_id,
     )
@@ -540,12 +539,9 @@ async def payment_gateway_webhook(
     topic_id: Optional[str] = Query(default=None, alias="id"),
     x_signature: Optional[str] = Header(default=None),
     x_request_id: Optional[str] = Header(default=None),
-    x_webhook_secret: Optional[str] = Header(default=None),
-    asaas_access_token: Optional[str] = Header(default=None),
-    stripe_signature: Optional[str] = Header(default=None),
     session: Session = Depends(get_session),
 ) -> WebhookAckResponse:
-    """Mercado Pago & legacy Asaas/Stripe webhook endpoint with server-to-server verification."""
+    """Mercado Pago webhook endpoint with HMAC/token & server-to-server verification."""
     raw_body = await request.body()
     body: dict[str, Any] = {}
     if raw_body:
@@ -561,6 +557,15 @@ async def payment_gateway_webhook(
 
     settings = get_settings()
     mp_wh_secret = settings.MERCADOPAGO_WEBHOOK_SECRET.strip()
+    if not mp_wh_secret:
+        logger.warning(
+            "Webhook Mercado Pago recebido, mas MERCADOPAGO_WEBHOOK_SECRET ainda não está configurado."
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="MERCADOPAGO_WEBHOOK_SECRET não configurado para validar webhook.",
+        )
+
     is_mp_auth = _verify_mp_webhook_auth(
         secret=mp_wh_secret,
         query_token=token,
@@ -568,130 +573,99 @@ async def payment_gateway_webhook(
         x_request_id=x_request_id,
         data_id=(data_id or body_data_id),
     )
-
-    legacy_secret = settings.PAYMENT_WEBHOOK_SECRET.strip()
-    provided_legacy = x_webhook_secret or asaas_access_token or stripe_signature or ""
-    legacy_allowed = bool(legacy_secret) and not (
-        settings.is_production and legacy_secret == DEFAULT_DEV_WEBHOOK_SECRET
-    )
-    is_legacy_auth = (
-        legacy_allowed
-        and bool(provided_legacy)
-        and hmac.compare_digest(provided_legacy, legacy_secret)
-    )
-
-    if is_mp_auth:
-        auth_mode = "MERCADOPAGO"
-    elif is_legacy_auth:
-        auth_mode = "LEGACY"
-    else:
+    if not is_mp_auth:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Assinatura/token do webhook de pagamento inválido.",
+            detail="Assinatura/token do webhook Mercado Pago inválido.",
         )
 
-    if auth_mode == "MERCADOPAGO":
-        mp_type = str(body.get("type") or body.get("topic") or "").strip().lower()
-        mp_action = str(body.get("action") or "").strip().lower()
-        if mp_type and mp_type != "payment" and not mp_action.startswith("payment."):
-            return WebhookAckResponse(received=True, payment_status="IGNORED")
+    mp_type = str(body.get("type") or body.get("topic") or "").strip().lower()
+    mp_action = str(body.get("action") or "").strip().lower()
+    if mp_type and mp_type != "payment" and not mp_action.startswith("payment."):
+        return WebhookAckResponse(received=True, payment_status="IGNORED")
 
-        mp_payment_id = str(
-            body_data_id
-            or (data_id or "").strip()
-            or body.get("id")
-            or (topic_id or "").strip()
-            or ""
-        ).strip()
-        if not mp_payment_id:
-            return WebhookAckResponse(received=True, payment_status="IGNORED")
+    mp_payment_id = str(
+        body_data_id
+        or (data_id or "").strip()
+        or body.get("id")
+        or (topic_id or "").strip()
+        or ""
+    ).strip()
+    if not mp_payment_id:
+        return WebhookAckResponse(received=True, payment_status="IGNORED")
 
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", mp_payment_id):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Identificador de pagamento Mercado Pago inválido.",
-            )
-
-        mp_token = settings.MERCADOPAGO_ACCESS_TOKEN.strip()
-        if not mp_token:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="MERCADOPAGO_ACCESS_TOKEN não configurado para consultar pagamento.",
-            )
-
-        try:
-            async with httpx.AsyncClient(timeout=15) as client:
-                mp_resp = await client.get(
-                    f"{MERCADOPAGO_PAYMENTS_URL}/{mp_payment_id}",
-                    headers={"Authorization": f"Bearer {mp_token}"},
-                )
-        except httpx.HTTPError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Falha ao consultar status do pagamento no Mercado Pago.",
-            ) from exc
-
-        if mp_resp.status_code >= 400:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Mercado Pago retornou erro ao consultar pagamento (HTTP {mp_resp.status_code}).",
-            )
-
-        try:
-            mp_payment = mp_resp.json()
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Resposta inválida do Mercado Pago ao consultar pagamento.",
-            ) from exc
-
-        if not isinstance(mp_payment, dict):
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Formato inesperado da resposta do Mercado Pago.",
-            )
-
-        mp_status = str(mp_payment.get("status") or "").strip().lower()
-        external_ref = str(mp_payment.get("external_reference") or "").strip()
-        confirmed_charge_id = str(mp_payment.get("id") or mp_payment_id).strip()
-
-        if mp_status != "approved":
-            return WebhookAckResponse(
-                received=True,
-                payment_status=mp_status.upper() or "PENDING",
-                public_token=external_ref or None,
-            )
-
-        audit_case = None
-        if external_ref:
-            audit_case = session.exec(
-                select(AuditCase).where(AuditCase.public_token == external_ref)
-            ).first()
-        if audit_case is None and confirmed_charge_id:
-            audit_case = session.exec(
-                select(AuditCase).where(AuditCase.external_charge_id == confirmed_charge_id)
-            ).first()
-        if audit_case is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Auditoria referenciada no webhook Mercado Pago não encontrada.",
-            )
-
-        if audit_case.is_unlocked and audit_case.payment_status == "PAID":
-            return WebhookAckResponse(
-                received=True,
-                payment_status="PAID",
-                public_token=audit_case.public_token,
-                tenant_id=audit_case.tenant_id,
-            )
-
-        _mark_audit_paid(
-            session,
-            audit_case,
-            provider="MERCADOPAGO",
-            channel="WEBHOOK:MERCADOPAGO_APPROVED",
-            charge_id=confirmed_charge_id or None,
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", mp_payment_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Identificador de pagamento Mercado Pago inválido.",
         )
+
+    mp_token = settings.MERCADOPAGO_ACCESS_TOKEN.strip()
+    if not mp_token:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="MERCADOPAGO_ACCESS_TOKEN não configurado para consultar pagamento.",
+        )
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            mp_resp = await client.get(
+                f"{MERCADOPAGO_PAYMENTS_URL}/{mp_payment_id}",
+                headers={"Authorization": f"Bearer {mp_token}"},
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Falha ao consultar status do pagamento no Mercado Pago.",
+        ) from exc
+
+    if mp_resp.status_code >= 400:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Mercado Pago retornou erro ao consultar pagamento (HTTP {mp_resp.status_code}).",
+        )
+
+    try:
+        mp_payment = mp_resp.json()
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Resposta inválida do Mercado Pago ao consultar pagamento.",
+        ) from exc
+
+    if not isinstance(mp_payment, dict):
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Formato inesperado da resposta do Mercado Pago.",
+        )
+
+    mp_status = str(mp_payment.get("status") or "").strip().lower()
+    external_ref = str(mp_payment.get("external_reference") or "").strip()
+    confirmed_charge_id = str(mp_payment.get("id") or mp_payment_id).strip()
+
+    if mp_status != "approved":
+        return WebhookAckResponse(
+            received=True,
+            payment_status=mp_status.upper() or "PENDING",
+            public_token=external_ref or None,
+        )
+
+    audit_case = None
+    if external_ref:
+        audit_case = session.exec(
+            select(AuditCase).where(AuditCase.public_token == external_ref)
+        ).first()
+    if audit_case is None and confirmed_charge_id:
+        audit_case = session.exec(
+            select(AuditCase).where(AuditCase.external_charge_id == confirmed_charge_id)
+        ).first()
+    if audit_case is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Auditoria referenciada no webhook Mercado Pago não encontrada.",
+        )
+
+    if audit_case.is_unlocked and audit_case.payment_status == "PAID":
         return WebhookAckResponse(
             received=True,
             payment_status="PAID",
@@ -699,79 +673,12 @@ async def payment_gateway_webhook(
             tenant_id=audit_case.tenant_id,
         )
 
-    # Legacy Asaas / Stripe flow (non-default secret in production)
-    asaas_event = str(body.get("event", "")).upper()
-    stripe_type = str(body.get("type", "")).lower()
-
-    confirmed_asaas = asaas_event in {"PAYMENT_CONFIRMED", "PAYMENT_RECEIVED"}
-    confirmed_stripe = stripe_type in {"checkout.session.completed", "payment_intent.succeeded"}
-    if not (confirmed_asaas or confirmed_stripe):
-        return WebhookAckResponse(received=True, payment_status="IGNORED")
-
-    payment_obj = body.get("payment") if isinstance(body.get("payment"), dict) else {}
-    stripe_obj = (
-        body.get("data", {}).get("object", {})
-        if isinstance(body.get("data"), dict)
-        and isinstance(body.get("data", {}).get("object"), dict)
-        else {}
-    )
-    stripe_meta = (
-        stripe_obj.get("metadata", {}) if isinstance(stripe_obj.get("metadata"), dict) else {}
-    )
-
-    tenant_id_raw = stripe_meta.get("tenant_id") or body.get("tenant_id")
-    if tenant_id_raw is not None:
-        tenant = session.get(AccountingTenant, int(tenant_id_raw))
-        if tenant is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant não encontrado.")
-        tenant.plan_status = "PAID"
-        session.add(tenant)
-        for audit in session.exec(select(AuditCase).where(AuditCase.tenant_id == tenant.id)).all():
-            audit.is_unlocked = True
-            audit.payment_status = "PAID"
-            audit.payment_provider = "STRIPE" if confirmed_stripe else "ASAAS"
-            audit.unlock_channel = "WEBHOOK_TENANT_PLAN"
-            if audit.unlocked_at is None:
-                audit.unlocked_at = datetime.now(timezone.utc)
-            session.add(audit)
-        session.commit()
-        return WebhookAckResponse(
-            received=True,
-            payment_status="PAID",
-            tenant_id=tenant.id,
-        )
-
-    charge_id = str(payment_obj.get("id") or stripe_obj.get("id") or "").strip()
-    ref_token = str(
-        payment_obj.get("externalReference")
-        or stripe_obj.get("client_reference_id")
-        or stripe_meta.get("public_token")
-        or body.get("public_token")
-        or ""
-    ).strip()
-
-    audit_case = None
-    if ref_token:
-        audit_case = session.exec(
-            select(AuditCase).where(AuditCase.public_token == ref_token)
-        ).first()
-    if audit_case is None and charge_id:
-        audit_case = session.exec(
-            select(AuditCase).where(AuditCase.external_charge_id == charge_id)
-        ).first()
-    if audit_case is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Auditoria referenciada no webhook não encontrada.",
-        )
-
-    provider = "STRIPE" if confirmed_stripe else "ASAAS"
     _mark_audit_paid(
         session,
         audit_case,
-        provider=provider,
-        channel=f"WEBHOOK:{asaas_event or stripe_type}",
-        charge_id=charge_id or None,
+        provider="MERCADOPAGO",
+        channel="WEBHOOK:MERCADOPAGO_APPROVED",
+        charge_id=confirmed_charge_id or None,
     )
     return WebhookAckResponse(
         received=True,

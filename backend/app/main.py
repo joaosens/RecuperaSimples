@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -17,9 +18,18 @@ from app.config import get_settings
 from app.db import engine, init_db
 from app.seed import seed_ncm_rules
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    settings = get_settings()
+    if not settings.MERCADOPAGO_WEBHOOK_SECRET.strip():
+        logger.warning(
+            "MERCADOPAGO_WEBHOOK_SECRET está vazio: backend iniciado para permitir o primeiro boot na VPS. "
+            "Cadastre a URL do webhook no Mercado Pago, preencha MERCADOPAGO_WEBHOOK_SECRET e reinicie o container "
+            "para habilitar a validação de assinatura."
+        )
     init_db()
     with Session(engine) as session:
         seed_ncm_rules(session)
@@ -36,7 +46,7 @@ def create_app() -> FastAPI:
     )
 
     origins = [origin.strip().rstrip("/") for origin in settings.CORS_ORIGINS.split(",") if origin.strip()]
-    frontend_url = settings.FRONTEND_PUBLIC_URL.strip().rstrip("/")
+    frontend_url = settings.frontend_public_url.strip().rstrip("/")
     if frontend_url and frontend_url not in origins:
         origins.append(frontend_url)
     app.add_middleware(
