@@ -14,8 +14,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-    networks:
-      - internal
+    # Removido o 'networks: - internal'. Ele usará a rede 'default' criada pelo Docker.
 
   backend:
     build:
@@ -27,8 +26,9 @@ services:
       APP_DOMAIN: ${APP_DOMAIN:-app.example.com}
       API_DOMAIN: ${API_DOMAIN:-api.example.com}
       ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-changeme_jwt_secret_in_env_prod}
-      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
+      # Corrigido para o padrão Sens Labs:
+      JWT_SECRET: ${JWT_SECRET:-changeme_jwt_secret_in_env_prod}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-10080}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://app.example.com}
       MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
       MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
@@ -40,19 +40,11 @@ services:
       postgres:
         condition: service_healthy
     healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
-        ]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 15s
-    networks:
-      - internal
 
   frontend:
     build:
@@ -68,19 +60,11 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3000').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
-        ]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 15s
-    networks:
-      - internal
 
   caddy:
     image: caddy:2-alpine
@@ -99,7 +83,8 @@ services:
       frontend:
         condition: service_started
     networks:
-      - internal
+      - default         # Para conversar com o frontend e backend
+      - senslabs_net    # Para ser enxergado pelo Caddy Global
 
 volumes:
   postgres_data:
@@ -107,5 +92,5 @@ volumes:
   caddy_config:
 
 networks:
-  internal:
-    driver: bridge
+  senslabs_net:
+    external: true

@@ -1,8 +1,4 @@
-{
-	email {$ACME_EMAIL}
-}
-
-https://{$APP_DOMAIN} {
+http://{$APP_DOMAIN}:80 {
 	encode zstd gzip
 
 	header {
@@ -16,7 +12,7 @@ https://{$APP_DOMAIN} {
 	reverse_proxy frontend:3000
 }
 
-https://{$API_DOMAIN} {
+http://{$API_DOMAIN}:80 {
 	encode zstd gzip
 
 	header {
