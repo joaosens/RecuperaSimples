@@ -68,6 +68,7 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    container_name: recuperasimples-caddy
     restart: unless-stopped
     environment:
       APP_DOMAIN: ${APP_DOMAIN:-app.example.com}
