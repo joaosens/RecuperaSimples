@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { Building2, LogIn, LogOut, Settings2, X } from "lucide-react";
 import {
   AUTH_EVENT_NAME,
@@ -111,7 +112,7 @@ export function TenantAuthHeader() {
     mounted && authModalOpen
       ? createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian/80 p-4 backdrop-blur-sm"
             onClick={(e) => {
               if (e.target === e.currentTarget) setAuthModalOpen(false);
             }}
@@ -120,35 +121,44 @@ export function TenantAuthHeader() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="auth-modal-title"
-              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+              className="relative w-full max-w-md rounded-md border border-steel/40 bg-graphite p-6 text-ice shadow-2xl"
             >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 id="auth-modal-title" className="text-base font-bold text-slate-900">
-                  {mode === "login"
-                    ? "Entrar na Carteira do Escritório"
-                    : "Criar Conta do Escritório"}
-                </h3>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-titanium/65 to-transparent"
+              />
+              <div className="flex items-center justify-between border-b border-steel/25 pb-3">
+                <div>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-titanium">
+                    SENS LABS // GATEWAY
+                  </span>
+                  <h3 id="auth-modal-title" className="font-display text-base font-bold text-ice">
+                    {mode === "login"
+                      ? "Entrar na Carteira do Escritório"
+                      : "Criar Conta do Escritório"}
+                  </h3>
+                </div>
                 <button
                   type="button"
                   onClick={() => setAuthModalOpen(false)}
                   aria-label="Fechar modal"
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded-md p-1 text-titanium hover:bg-elevated hover:text-ice"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
+              <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-md border border-steel/35 bg-obsidian p-1 font-mono text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => {
                     setErrorMsg(null);
                     setMode("login");
                   }}
-                  className={`rounded-md py-1.5 transition ${
+                  className={`rounded-sm py-1.5 transition ${
                     mode === "login"
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
+                      ? "bg-elevated text-ice shadow-xs"
+                      : "text-titanium hover:text-ice"
                   }`}
                 >
                   Entrar
@@ -159,10 +169,10 @@ export function TenantAuthHeader() {
                     setErrorMsg(null);
                     setMode("register");
                   }}
-                  className={`rounded-md py-1.5 transition ${
+                  className={`rounded-sm py-1.5 transition ${
                     mode === "register"
-                      ? "bg-white text-slate-900 shadow-sm"
-                      : "text-slate-600 hover:text-slate-900"
+                      ? "bg-elevated text-ice shadow-xs"
+                      : "text-titanium hover:text-ice"
                   }`}
                 >
                   Criar Conta
@@ -173,7 +183,7 @@ export function TenantAuthHeader() {
                 {mode === "register" && (
                   <>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700">
+                      <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-titanium">
                         Nome do Escritório / Empresa
                       </label>
                       <input
@@ -183,37 +193,41 @@ export function TenantAuthHeader() {
                         value={firmName}
                         onChange={(e) => setFirmName(e.target.value)}
                         placeholder="Ex: Silva & Associados Contabilidade"
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                        className="mt-1 w-full rounded-md border border-steel/45 bg-obsidian px-3 py-2 text-sm text-ice placeholder:text-steel focus:border-silver focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700">
+                      <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-titanium">
                         CNPJ do Escritório (opcional)
                       </label>
                       <input
                         type="text"
                         value={cnpj}
                         onChange={(e) => setCnpj(e.target.value)}
-                        placeholder="00.000.000/0001-00 (opcional)"
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                        placeholder="00.000.000/0001-00"
+                        className="mt-1 w-full rounded-md border border-steel/45 bg-obsidian px-3 py-2 font-mono text-sm text-ice placeholder:text-steel focus:border-silver focus:outline-none"
                       />
                     </div>
                   </>
                 )}
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">E-mail</label>
+                  <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-titanium">
+                    E-mail
+                  </label>
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="contato@escritorio.com.br"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    className="mt-1 w-full rounded-md border border-steel/45 bg-obsidian px-3 py-2 text-sm text-ice placeholder:text-steel focus:border-silver focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Senha</label>
+                  <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-titanium">
+                    Senha
+                  </label>
                   <input
                     type="password"
                     required
@@ -221,18 +235,20 @@ export function TenantAuthHeader() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={mode === "register" ? "Mínimo 8 caracteres" : "Sua senha"}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
+                    className="mt-1 w-full rounded-md border border-steel/45 bg-obsidian px-3 py-2 text-sm text-ice placeholder:text-steel focus:border-silver focus:outline-none"
                   />
                 </div>
 
                 {errorMsg && (
-                  <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{errorMsg}</p>
+                  <p className="rounded-md border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+                    {errorMsg}
+                  </p>
                 )}
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-800 disabled:opacity-60"
+                  className="w-full rounded-md border border-silver/30 bg-ice py-2.5 text-xs font-bold uppercase tracking-wider text-obsidian transition hover:bg-silver disabled:opacity-60"
                 >
                   {loading
                     ? "Processando..."
@@ -241,6 +257,16 @@ export function TenantAuthHeader() {
                     : "Criar Conta e Entrar"}
                 </button>
               </form>
+
+              <div className="mt-4 border-t border-steel/25 pt-3 text-center">
+                <Link
+                  href="/login"
+                  onClick={() => setAuthModalOpen(false)}
+                  className="font-mono text-[11px] text-titanium hover:text-ice"
+                >
+                  Abrir tela completa de autenticação &rarr;
+                </Link>
+              </div>
             </div>
           </div>,
           document.body
@@ -251,7 +277,7 @@ export function TenantAuthHeader() {
     mounted && brandingModalOpen
       ? createPortal(
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian/80 p-4 backdrop-blur-sm"
             onClick={(e) => {
               if (e.target === e.currentTarget) setBrandingModalOpen(false);
             }}
@@ -260,25 +286,25 @@ export function TenantAuthHeader() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="branding-modal-title"
-              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+              className="relative w-full max-w-md rounded-md border border-steel/40 bg-graphite p-6 text-ice shadow-2xl"
             >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 id="branding-modal-title" className="text-base font-bold text-slate-900">
+              <div className="flex items-center justify-between border-b border-steel/25 pb-3">
+                <h3 id="branding-modal-title" className="font-display text-base font-bold text-ice">
                   Configurar Cabeçalho White-Label (PDF)
                 </h3>
                 <button
                   type="button"
                   onClick={() => setBrandingModalOpen(false)}
                   aria-label="Fechar modal"
-                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  className="rounded-md p-1 text-titanium hover:bg-elevated hover:text-ice"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <form onSubmit={handleBrandingSubmit} className="mt-4 space-y-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Nome do Escritório Contábil (Cabeçalho & Rodapé do PDF)
+                  <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-titanium">
+                    Nome do Escritório Contábil (PDF)
                   </label>
                   <input
                     type="text"
@@ -286,11 +312,11 @@ export function TenantAuthHeader() {
                     value={wlName}
                     onChange={(e) => setWlName(e.target.value)}
                     placeholder="Ex: Silva & Associados Contabilidade"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+                    className="mt-1 w-full rounded-md border border-steel/45 bg-obsidian px-3 py-2 text-sm text-ice focus:border-silver focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">
+                  <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-titanium">
                     CNPJ do Escritório Contábil
                   </label>
                   <input
@@ -299,16 +325,18 @@ export function TenantAuthHeader() {
                     value={wlCnpj}
                     onChange={(e) => setWlCnpj(e.target.value)}
                     placeholder="00.000.000/0001-00"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm text-slate-900"
+                    className="mt-1 w-full rounded-md border border-steel/45 bg-obsidian px-3 py-2 font-mono text-sm text-ice focus:border-silver focus:outline-none"
                   />
                 </div>
                 {errorMsg && (
-                  <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{errorMsg}</p>
+                  <p className="rounded-md border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+                    {errorMsg}
+                  </p>
                 )}
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-60"
+                  className="w-full rounded-md border border-silver/30 bg-ice py-2.5 text-xs font-bold uppercase tracking-wider text-obsidian hover:bg-silver disabled:opacity-60"
                 >
                   {loading ? "Salvando..." : "Salvar Marca White-Label"}
                 </button>
@@ -324,10 +352,10 @@ export function TenantAuthHeader() {
       <div className="flex flex-wrap items-center gap-2">
         {session ? (
           <>
-            <div className="hidden items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-xs md:flex">
-              <Building2 className="h-3.5 w-3.5 text-emerald-700" />
+            <div className="hidden items-center gap-2 rounded-md border border-emerald-300/80 bg-emerald-50/75 px-2.5 py-1 text-xs md:flex">
+              <Building2 className="h-3.5 w-3.5 text-emerald-800" />
               <div className="leading-tight">
-                <p className="font-bold text-slate-900">{session.tenant.firm_name}</p>
+                <p className="font-semibold text-slate-900">{session.tenant.firm_name}</p>
                 <p className="font-mono text-[10px] text-slate-600">
                   {session.tenant.firm_cnpj
                     ? `CNPJ ${formatCnpj(session.tenant.firm_cnpj)}`
@@ -343,15 +371,15 @@ export function TenantAuthHeader() {
                 setErrorMsg(null);
                 setBrandingModalOpen(true);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-zinc-200/60"
             >
-              <Settings2 className="h-3.5 w-3.5 text-indigo-600" />
+              <Settings2 className="h-3.5 w-3.5 text-slate-600" />
               White-Label PDF
             </button>
             <button
               type="button"
               onClick={() => saveAuthSession(null)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+              className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:border-rose-300 hover:bg-rose-50/75 hover:text-rose-800"
             >
               <LogOut className="h-3.5 w-3.5" />
               Sair
@@ -365,9 +393,9 @@ export function TenantAuthHeader() {
               setMode("login");
               setAuthModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-zinc-200/60"
           >
-            <LogIn className="h-3.5 w-3.5 text-indigo-600" />
+            <LogIn className="h-3.5 w-3.5 text-slate-700" />
             Entrar / Criar Conta
           </button>
         )}
