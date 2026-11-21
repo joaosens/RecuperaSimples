@@ -133,7 +133,7 @@ export default function AuditDetailPage() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-600 shadow-sm">
+      <div className="rounded-md border border-zinc-200 bg-white p-10 text-center font-mono text-xs uppercase tracking-wider text-slate-600 shadow-2xs">
         Carregando auditoria fiscal determinística...
       </div>
     );
@@ -141,13 +141,13 @@ export default function AuditDetailPage() {
 
   if (errorMsg || !audit) {
     return (
-      <div className="space-y-4 rounded-2xl border border-rose-200 bg-rose-50 p-8 text-center">
+      <div className="space-y-4 rounded-md border border-rose-300/80 bg-rose-50/75 p-8 text-center">
         <p className="text-sm font-semibold text-rose-800">
           {errorMsg || "Auditoria não localizada."}
         </p>
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+          className="inline-flex items-center gap-1.5 rounded-md bg-obsidian px-4 py-2 text-xs font-semibold text-ice"
         >
           <ArrowLeft className="h-4 w-4" />
           Voltar para o Diagnóstico
@@ -163,12 +163,12 @@ export default function AuditDetailPage() {
         <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Voltar para Nova Auditoria / Carteira
           </Link>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-900">
             {audit.company_name}
           </h1>
           <p className="font-mono text-xs text-slate-500">
@@ -177,10 +177,10 @@ export default function AuditDetailPage() {
         </div>
 
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold ${
+          className={`inline-flex items-center gap-1.5 rounded-sm border px-3 py-1 font-mono text-xs font-bold ${
             audit.is_unlocked
-              ? "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300"
-              : "bg-amber-100 text-amber-900 ring-1 ring-amber-300"
+              ? "border-emerald-300/80 bg-emerald-50/75 text-emerald-800"
+              : "border-amber-300/80 bg-amber-50/75 text-amber-800"
           }`}
         >
           <BadgeCheck className="h-4 w-4" />
@@ -190,79 +190,83 @@ export default function AuditDetailPage() {
         </span>
       </div>
 
-      {/* Banner Superior de Alto Impacto */}
-      <section className="rounded-2xl border border-emerald-500/30 bg-slate-900 p-6 text-white shadow-md">
+      {/* Banner Superior de Alto Impacto — Sens Labs Obsidian */}
+      <section className="relative rounded-md border border-steel/45 bg-obsidian p-6 text-ice shadow-md">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-titanium/65 to-transparent"
+        />
         <div className="grid gap-6 lg:grid-cols-[1.2fr_1.8fr] lg:items-center">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-emerald-400">
               Total Líquido Atualizado a Recuperar (Principal + SELIC)
             </p>
             <p className="mt-2 font-mono text-4xl font-extrabold tracking-tight text-emerald-400 tabular-nums sm:text-5xl">
               {formatCentsToBrl(audit.total_recoverable_cents)}
             </p>
-            <p className="mt-2 text-xs text-slate-300 tabular-nums">
+            <p className="mt-2 text-xs text-silver/80 tabular-nums">
               Principal pago a maior:{" "}
-              <strong className="font-mono text-white">
+              <strong className="font-mono text-ice">
                 {formatCentsToBrl(audit.total_principal_cents)}
               </strong>{" "}
               + SELIC estimada:{" "}
-              <strong className="font-mono text-white">
+              <strong className="font-mono text-ice">
                 {formatCentsToBrl(audit.total_selic_cents)}
               </strong>
             </p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl bg-white/10 p-3.5 backdrop-blur">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-300">
+            <div className="rounded-md border border-steel/30 bg-graphite p-3.5">
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase text-titanium">
                 <Landmark className="h-3.5 w-3.5 text-emerald-400" />
                 PIS/COFINS Mono
               </div>
-              <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-white">
+              <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-ice">
                 {formatCentsToBrl(
                   audit.pis_recoverable_cents + audit.cofins_recoverable_cents
                 )}
               </p>
-              <p className="text-[10px] text-slate-400 tabular-nums">
+              <p className="font-mono text-[10px] text-silver/70 tabular-nums">
                 PIS {formatCentsToBrl(audit.pis_recoverable_cents)}
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/10 p-3.5 backdrop-blur">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-300">
-                <ShieldCheck className="h-3.5 w-3.5 text-indigo-300" />
+            <div className="rounded-md border border-steel/30 bg-graphite p-3.5">
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase text-titanium">
+                <ShieldCheck className="h-3.5 w-3.5 text-silver" />
                 ICMS-ST Duplicado
               </div>
-              <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-white">
+              <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-ice">
                 {formatCentsToBrl(audit.icms_st_recoverable_cents)}
               </p>
-              <p className="text-[10px] text-slate-400">
+              <p className="font-mono text-[10px] text-silver/70">
                 {audit.anexo_bracket === 6 ? "Sublimite (fora do DAS)" : "Exclusão LC 123"}
               </p>
             </div>
 
-            <div className="rounded-xl bg-white/10 p-3.5 backdrop-blur">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-300">
+            <div className="rounded-md border border-steel/30 bg-graphite p-3.5">
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase text-titanium">
                 <FileCheck2 className="h-3.5 w-3.5 text-emerald-400" />
                 Alíquota Efetiva
               </div>
-              <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-white">
+              <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-ice">
                 {audit.effective_rate_str}
               </p>
-              <p className="text-[10px] text-slate-400 tabular-nums">
+              <p className="font-mono text-[10px] text-silver/70 tabular-nums">
                 {audit.invoices_processed} notas • {audit.items_processed} itens
               </p>
             </div>
 
-            <div className="rounded-xl bg-amber-500/15 p-3.5 ring-1 ring-amber-400/30">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase text-amber-200">
+            <div className="rounded-md border border-amber-500/35 bg-amber-950/35 p-3.5">
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase text-amber-200">
                 <Ban className="h-3.5 w-3.5 text-amber-400" />
                 Notas Canceladas
               </div>
               <p className="mt-1.5 font-mono text-lg font-bold tabular-nums text-amber-300">
                 {audit.cancelled_ignored_count} expurgadas
               </p>
-              <p className="text-[10px] text-amber-100/80 tabular-nums">
+              <p className="font-mono text-[10px] text-amber-100/80 tabular-nums">
                 Eventos 110111 anulados
               </p>
             </div>

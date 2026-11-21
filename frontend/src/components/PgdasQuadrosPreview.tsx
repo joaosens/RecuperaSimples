@@ -17,13 +17,13 @@ export function PgdasQuadrosPreview({
 }: PgdasQuadrosPreviewProps) {
   if (!isUnlocked) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="rounded-md border border-zinc-200 bg-white p-6 shadow-2xs">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-zinc-300 bg-zinc-100 text-slate-700">
             <Lock className="h-5 w-5" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="font-display text-base font-bold text-slate-900">
               Quadros de Segregação PGDAS-D por Competência
             </h3>
             <p className="mt-1 text-sm text-slate-600">
@@ -40,12 +40,12 @@ export function PgdasQuadrosPreview({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-        <div className="flex items-center gap-2">
-          <Table2 className="h-5 w-5 text-indigo-700" />
+    <div className="overflow-hidden rounded-md border border-zinc-200 bg-white shadow-2xs">
+      <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-100/70 px-5 py-4">
+        <div className="flex items-center gap-2.5">
+          <Table2 className="h-5 w-5 text-slate-700" />
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="font-display text-base font-bold text-slate-900">
               Quadro Oficial de Segregação para Retificação no PGDAS-D
             </h3>
             <p className="text-xs text-slate-500">
@@ -56,8 +56,8 @@ export function PgdasQuadrosPreview({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200 text-xs">
-          <thead className="bg-slate-50 font-semibold uppercase tracking-wide text-slate-600">
+        <table className="min-w-full divide-y divide-zinc-200 text-xs">
+          <thead className="bg-zinc-100/90 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-600">
             <tr>
               <th className="px-3 py-3 text-left">Comp.</th>
               <th className="px-3 py-3 text-right">1. Normal</th>

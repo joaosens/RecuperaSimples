@@ -49,12 +49,12 @@ export function FiscalZipDropzone({
           inputRef.current?.click();
         }
       }}
-      className={`cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition ${
+      className={`cursor-pointer rounded-md border-2 border-dashed p-6 text-center transition ${
         isDragging
-          ? "border-emerald-500 bg-emerald-50/70"
+          ? "border-emerald-600 bg-emerald-50/70"
           : files.length > 0
           ? "border-emerald-400 bg-emerald-50/40"
-          : "border-slate-300 bg-slate-50/70 hover:border-indigo-400 hover:bg-indigo-50/30"
+          : "border-zinc-300 bg-zinc-100/60 hover:border-obsidian hover:bg-zinc-100"
       }`}
     >
       <input
@@ -66,19 +66,19 @@ export function FiscalZipDropzone({
         onChange={(e) => acceptFiles(e.target.files)}
       />
 
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-slate-200">
+      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-md border border-zinc-300 bg-white shadow-2xs">
         {files.length > 0 ? (
-          <FileArchive className="h-5 w-5 text-emerald-600" />
+          <FileArchive className="h-5 w-5 text-emerald-700" />
         ) : (
-          <UploadCloud className="h-5 w-5 text-indigo-600" />
+          <UploadCloud className="h-5 w-5 text-slate-700" />
         )}
       </div>
 
       {files.length === 0 ? (
         <>
           <p className="mt-3 text-sm font-semibold text-slate-800">
-            Arraste um arquivo <span className="font-mono text-indigo-700">.ZIP</span> ou múltiplos{" "}
-            <span className="font-mono text-indigo-700">.XML</span> (NF-e 55 / NFC-e 65)
+            Arraste um arquivo <span className="font-mono text-slate-900">.ZIP</span> ou múltiplos{" "}
+            <span className="font-mono text-slate-900">.XML</span> (NF-e 55 / NFC-e 65)
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Suporta XMLs de Cancelamento (110111) no mesmo lote • Proteção contra Zip Bomb e XXE ativa
