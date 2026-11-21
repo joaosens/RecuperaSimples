@@ -26,6 +26,10 @@ Você é um Staff Software Engineer e Especialista em Engenharia Tributária Bra
 
 6. **Zero Placeholders:** É proibido deixar `TODO`, `FIXME`, `pass`, dicionários NCM de brinquedo com 3 itens ou rotas mockadas. Rode `pytest` e `npm run build` ao final de cada fase antes de avançar.
 
+7. **Identidade Visual & Design System Híbrido Sens Labs (Proibido Template Genérico):** É estritamente proibido desfazer, sobrescrever ou substituir o Design System da **Sens Labs** por estética genérica de template Tailwind/MUI (`rounded-xl`, `rounded-2xl`, `rounded-full` ou paleta `indigo`/`blue` padrão). Qualquer manutenção ou refatoração de frontend DEVE preservar os tokens de `tailwind.config.js` / `tailwind.config.ts` e `globals.css`, o monograma hexagonal oficial `SL` e a estratégia híbrida:
+   * **Portão de Entrada (`AuthLayout.tsx`, `/login` e modais de autenticação/branding em `TenantAuthHeader.tsx`):** 100% Dark Mode Sens Labs (`obsidian #121214`, `graphite #18181b`, `elevated #1e1e22`, `steel #71717a`, `titanium #a1a1aa`, `silver #e4e4e7`, `ice #fafafa`, fundo `bg-blueprint-grid`, hairline metálico superior e corner brackets técnicos).
+   * **Chão de Fábrica (`DashboardLayout.tsx` e Painéis Internos/Auditorias):** Light Mode B2B de alta legibilidade (`bg-slate-50`, superfícies frias `bg-zinc-100`, cards `bg-white border-slate-200`, ações primárias em `bg-obsidian text-ice hover:bg-graphite`), geometria seca e afiada (`rounded-md` e `rounded-sm`), tipografia técnica (`font-display` *Space Grotesk* em títulos, `font-sans` *Inter* em tabelas/dados, `font-mono tabular-nums` *JetBrains Mono* em NCMs, CNPJs, chaves SEFAZ, alíquotas e cifras) e badges de status corporativos dessaturados (`emerald-50/75 border-emerald-300/80 text-emerald-800`, `amber-50/75 border-amber-300/80 text-amber-800`, `rose-50/75 border-rose-300/80 text-rose-800`).
+
 ---
 
 ## 1. Visão do Produto & Core Loop
@@ -100,13 +104,19 @@ recupera-simples/
     ├── package.json
     ├── tsconfig.json
     ├── next.config.mjs
+    ├── tailwind.config.js
+    ├── tailwind.config.ts
     └── src/
         ├── app/
+        │   ├── globals.css
         │   ├── layout.tsx
+        │   ├── login/page.tsx           # Portão de Entrada (AuthLayout Dark Mode Sens Labs)
         │   ├── page.tsx                 # Home / Diagnóstico Instantâneo: Dropzone ZIP/XML + Simulador RBT12 + Carteira do Contador
         │   ├── audits/[token]/page.tsx  # Relatório de Recuperação com Paywall Cavalo de Troia (2 linhas abertas + Blur Server-Side + Unlock)
         │   └── tools/ncm/page.tsx       # Micro-Ferramenta Gratuita de SEO: Consulta Rápida de NCM Monofásico com Base Legal e CTA
         ├── components/
+        │   ├── AuthLayout.tsx           # Shell Dark Mode Sens Labs para Login/Portão de Entrada
+        │   ├── DashboardLayout.tsx      # Shell Light Mode "Chão de Fábrica" com monograma SL, cantos secos e superfícies zinc/slate
         │   ├── FiscalZipDropzone.tsx    # Aceita .zip ou múltiplos .xml, mostra contagem de arquivos e seletor rápido de Lotes Demo
         │   ├── PaywallBlurTable.tsx     # Exibe os 2 primeiros achados completos e card de conversão Pix/Desbloqueio sobre os demais
         │   ├── PgdasQuadrosPreview.tsx  # Mostra como declarar corretamente cada competência no PGDAS-D
@@ -259,7 +269,7 @@ Apenas liberado quando `audit_case.is_unlocked == True`:
 
 ## 6. Experiência de Usuário (Frontend Next.js)
 
-Estética FinTech / TaxTech B2B premium e cirúrgica: fundo `bg-slate-50`, cards brancos `border-slate-200`, destaque verde esmeralda forte para **Crédito Total Recuperável (R\$)**, azul marinho/índigo institucional para credibilidade contábil e tipografia `tabular-nums` obrigatória em todas as cifras, alíquotas, NCMs e chaves fiscais.
+Design System Híbrido **Sens Labs** (estritamente preservado nas refatorações): **Portão de Entrada (`AuthLayout.tsx`, `/login` e modais dark de autenticação/whitelabel)** em estética metálica `obsidian`/`graphite` com `blueprint-grid`, e **Chão de Fábrica (`DashboardLayout.tsx` + painéis tributários)** em Light Mode cirúrgico (`bg-slate-50`, superfícies `bg-zinc-100`, cards `bg-white border-slate-200`, geometria seca `rounded-md`/`rounded-sm` sem `rounded-xl`/`rounded-2xl`/`rounded-full`, destaque verde esmeralda dessaturado para **Crédito Total Recuperável (R\$)**, controles primários em `bg-obsidian text-ice`, `Space Grotesk` + `Inter` + `JetBrains Mono tabular-nums` em todas as cifras, alíquotas, NCMs e chaves fiscais).
 
 1. **Página Inicial — Diagnóstico Instantâneo + Carteira Contábil (`/`):**
    * Hero direto ao ponto sem enrolação: formulário rápido de **Diagnóstico Gratuito em 10 Segundos** (Nome/CNPJ, seletor ou input de Faturamento 12 meses `RBT12` com preview ao vivo da Faixa do Anexo I + `FiscalZipDropzone` para arrastar o `.ZIP` de XMLs).
@@ -322,3 +332,4 @@ O trabalho só estará concluído quando TODOS os itens abaixo forem verdadeiros
 3. Zero uso de `float` para valores monetários e zero vazamento de dados bloqueados no JSON antes do desbloqueio (`HTTP 402` ativo nos downloads).
 4. Notas fiscais com evento de cancelamento `110111` no `.zip` e CFOPs não-comerciais são expurgados automaticamente sem contaminar o crédito tributário.
 5. Na planilha `.xlsx` exportada após o desbloqueio, a soma dos 4 baldes de segregação do PGDAS-D fecha exatamente $100\%$ com o faturamento comercial auditado em cada competência.
+6. O frontend preserva integralmente o **Design System Híbrido Sens Labs** (`AuthLayout.tsx` Dark Mode + `DashboardLayout.tsx` Light Mode, `tailwind.config.js` com tokens Sens Labs, geometria seca `rounded-md`/`rounded-sm`, tipografia `Space Grotesk` + `Inter` + `JetBrains Mono` e badges dessaturados, com zero `rounded-xl`, `rounded-2xl`, `rounded-full` ou regressão para estética Tailwind genérica).
