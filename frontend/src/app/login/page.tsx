@@ -3,9 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, KeyRound, Lock, ShieldAlert, UserPlus } from "lucide-react";
+import { ArrowLeft, KeyRound, Lock, ShieldAlert, Sparkles, UserPlus } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
-import { loginTenant, registerTenant } from "@/lib/api";
+import { demoLoginTenant, loginTenant, registerTenant } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -35,6 +35,19 @@ export default function LoginPage() {
       router.push("/");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Falha na autenticação.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      await demoLoginTenant();
+      router.push("/");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Falha no acesso demo.");
     } finally {
       setLoading(false);
     }
@@ -165,6 +178,16 @@ export default function LoginPage() {
               : mode === "login"
                 ? "Entrar no Painel"
                 : "Criar Conta e Entrar"}
+          </button>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void handleDemoLogin()}
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-emerald-500/35 bg-emerald-950/30 px-4 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-950/50 disabled:opacity-60"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Acesso Rápido: Entrar com Escritório Contábil Demo (1 Clique)
           </button>
         </form>
 

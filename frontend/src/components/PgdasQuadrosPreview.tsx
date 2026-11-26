@@ -73,7 +73,7 @@ export function PgdasQuadrosPreview({
           <tbody className="divide-y divide-slate-100 bg-white">
             {competencies.map((comp) => (
               <tr key={comp.competency} className="hover:bg-slate-50">
-                <td className="whitespace-nowrap px-3 py-2.5 font-mono font-bold text-indigo-900">
+                <td className="whitespace-nowrap px-3 py-2.5 font-mono font-bold text-slate-900">
                   {formatCompetency(comp.competency)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-slate-700">

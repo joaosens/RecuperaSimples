@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CheckCircle2,
   FileSearch,
+  Loader2,
   Lock,
   Play,
   RotateCcw,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { getStoredAuthSession, openAuthModal } from "@/lib/api";
+import { getStoredAuthSession, openAuthModal, runSampleAudit } from "@/lib/api";
 import { formatCentsToBrl, formatNcm } from "@/lib/formatters";
 
 type SimulationPhase = "idle" | "running" | "completed";
@@ -116,10 +118,12 @@ const DEMO_LOCKED_ROWS = [
 ] as const;
 
 export function InteractiveDemoPreview() {
+  const router = useRouter();
   const [phase, setPhase] = useState<SimulationPhase>("idle");
   const [progress, setProgress] = useState(0);
   const [filter, setFilter] = useState<FindingFilter>("ALL");
   const [selectedNcm, setSelectedNcm] = useState<string>(DEMO_FINDINGS[0].ncmCode);
+  const [launchingRealDemo, setLaunchingRealDemo] = useState(false);
 
   useEffect(() => {
     if (phase !== "running") return;
@@ -176,6 +180,16 @@ export function InteractiveDemoPreview() {
     const formEl = document.getElementById("real-audit-form");
     if (formEl) {
       formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const handleOpenRealDossierDemo = async () => {
+    try {
+      setLaunchingRealDemo(true);
+      const res = await runSampleAudit("drogaria");
+      router.push(`/audits/${res.public_token}`);
+    } finally {
+      setLaunchingRealDemo(false);
     }
   };
 
@@ -526,7 +540,7 @@ export function InteractiveDemoPreview() {
           </div>
 
           {/* CTA de conversão */}
-          <div className="flex flex-col items-start justify-between gap-4 rounded-md border border-emerald-300/80 bg-emerald-50/75 p-5 sm:flex-row sm:items-center">
+          <div className="flex flex-col items-start justify-between gap-4 rounded-md border border-emerald-300/80 bg-emerald-50/75 p-5 lg:flex-row lg:items-center">
             <div className="space-y-1">
               <p className="font-display text-sm font-bold text-slate-900">
                 Pronto para descobrir o crédito real nos XMLs do seu cliente?
@@ -537,14 +551,32 @@ export function InteractiveDemoPreview() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleRealAuditCta}
-              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-obsidian px-5 py-3 text-sm font-bold text-ice shadow-2xs transition hover:bg-graphite"
-            >
-              Criar conta e auditar meus XMLs reais
-              <ArrowRight className="h-4 w-4" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={launchingRealDemo}
+                onClick={() => void handleOpenRealDossierDemo()}
+                className="inline-flex shrink-0 items-center gap-2 rounded-md border border-zinc-300 bg-white px-4 py-3 text-xs font-bold text-slate-900 shadow-2xs transition hover:border-obsidian hover:bg-zinc-100 disabled:opacity-60"
+              >
+                {launchingRealDemo ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FileSearch className="h-4 w-4 text-emerald-700" />
+                )}
+                {launchingRealDemo
+                  ? "Gerando Dossiê..."
+                  : "Abrir Relatório Real & Testar Checkout Pix/Cartão"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRealAuditCta}
+                className="inline-flex shrink-0 items-center gap-2 rounded-md bg-obsidian px-5 py-3 text-sm font-bold text-ice shadow-2xs transition hover:bg-graphite"
+              >
+                Subir Meus XMLs Reais Agora
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       )}

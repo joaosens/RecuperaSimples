@@ -21,6 +21,7 @@ import {
   createPixCheckout,
   getPublicAudit,
   getStoredAuthSession,
+  simulatePixConfirmation,
   updateAuditWhiteLabel,
 } from "@/lib/api";
 import { formatCentsToBrl, formatCnpj } from "@/lib/formatters";
@@ -33,6 +34,7 @@ export default function AuditDetailPage() {
   const [loading, setLoading] = useState(true);
   const [unlocking, setUnlocking] = useState(false);
   const [cardLoading, setCardLoading] = useState(false);
+  const [simulatingPix, setSimulatingPix] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
 
@@ -90,13 +92,15 @@ export default function AuditDetailPage() {
   }, [token, auditUnlocked, auditPaymentStatus]);
 
   const handleCreateCheckout = async (
-    provider: "MERCADOPAGO" = "MERCADOPAGO"
+    provider: "MERCADOPAGO" = "MERCADOPAGO",
+    customEmail?: string
   ) => {
     if (!token) return;
     try {
       setUnlocking(true);
       setPaymentError(null);
-      const payerEmail = getStoredAuthSession()?.user.email;
+      const payerEmail =
+        customEmail?.trim() || getStoredAuthSession()?.user.email;
       await createPixCheckout(token, provider, payerEmail);
       setAudit(await getPublicAudit(token));
     } catch (err) {
@@ -106,12 +110,13 @@ export default function AuditDetailPage() {
     }
   };
 
-  const handleCardCheckout = async () => {
+  const handleCardCheckout = async (customEmail?: string) => {
     if (!token) return;
     try {
       setCardLoading(true);
       setPaymentError(null);
-      const payerEmail = getStoredAuthSession()?.user.email;
+      const payerEmail =
+        customEmail?.trim() || getStoredAuthSession()?.user.email;
       const res = await createCardCheckout(token, payerEmail);
       if (res.checkout_url) {
         window.location.href = res.checkout_url;
@@ -122,6 +127,22 @@ export default function AuditDetailPage() {
       );
     } finally {
       setCardLoading(false);
+    }
+  };
+
+  const handleSimulatePixConfirm = async () => {
+    if (!token) return;
+    try {
+      setSimulatingPix(true);
+      setPaymentError(null);
+      await simulatePixConfirmation(token);
+      setAudit(await getPublicAudit(token));
+    } catch (err) {
+      setPaymentError(
+        err instanceof Error ? err.message : "Erro ao simular confirmação Pix."
+      );
+    } finally {
+      setSimulatingPix(false);
     }
   };
 
@@ -305,9 +326,11 @@ export default function AuditDetailPage() {
         totalRecoverableCents={audit.total_recoverable_cents}
         onCreateCheckout={handleCreateCheckout}
         onCreateCardCheckout={handleCardCheckout}
+        onSimulatePixConfirm={handleSimulatePixConfirm}
         onSaveWhiteLabel={handleSaveWhiteLabel}
         unlocking={unlocking}
         cardLoading={cardLoading}
+        simulatingPix={simulatingPix}
       />
 
       {/* Quadros PGDAS-D Mês a Mês */}

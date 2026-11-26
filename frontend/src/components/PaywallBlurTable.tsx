@@ -41,11 +41,13 @@ interface PaywallBlurTableProps {
   totalFindingsCount: number;
   lockedCompetenciesCount: number;
   totalRecoverableCents: number;
-  onCreateCheckout: (provider: "MERCADOPAGO") => Promise<void>;
-  onCreateCardCheckout: () => Promise<void>;
+  onCreateCheckout: (provider: "MERCADOPAGO", payerEmail?: string) => Promise<void>;
+  onCreateCardCheckout: (payerEmail?: string) => Promise<void>;
+  onSimulatePixConfirm?: () => Promise<void>;
   onSaveWhiteLabel: (firmName: string, firmCnpj: string) => Promise<void>;
   unlocking: boolean;
   cardLoading?: boolean;
+  simulatingPix?: boolean;
 }
 
 export function PaywallBlurTable({
@@ -66,14 +68,18 @@ export function PaywallBlurTable({
   totalRecoverableCents,
   onCreateCheckout,
   onCreateCardCheckout,
+  onSimulatePixConfirm,
   onSaveWhiteLabel,
   unlocking,
   cardLoading = false,
+  simulatingPix = false,
 }: PaywallBlurTableProps) {
   const [wlName, setWlName] = useState(whiteLabelFirmName || "");
   const [wlCnpj, setWlCnpj] = useState(
     whiteLabelFirmCnpj ? formatCnpj(whiteLabelFirmCnpj) : ""
   );
+  const [payerEmail, setPayerEmail] = useState("");
+  const [isLocalHost, setIsLocalHost] = useState(false);
   const [downloadErr, setDownloadErr] = useState<string | null>(null);
   const [savingWl, setSavingWl] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
@@ -95,6 +101,11 @@ export function PaywallBlurTable({
     setWlName(whiteLabelFirmName || sess?.tenant.firm_name || "");
     const rawCnpj = whiteLabelFirmCnpj || sess?.tenant.firm_cnpj || "";
     setWlCnpj(rawCnpj ? formatCnpj(rawCnpj) : "");
+    setPayerEmail((prev) => prev || sess?.user.email || "");
+    if (typeof window !== "undefined") {
+      const host = window.location.hostname;
+      setIsLocalHost(host === "localhost" || host === "127.0.0.1");
+    }
   }, [whiteLabelFirmName, whiteLabelFirmCnpj]);
 
   useEffect(() => {
@@ -373,11 +384,19 @@ export function PaywallBlurTable({
             <div className="rounded-md border border-zinc-200 bg-white p-5 text-slate-900 shadow-md">
               <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                 <div>
-                  <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Taxa Única do Dossiê
-                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Taxa Única do Dossiê
+                    </p>
+                    <span className="rounded-sm border border-emerald-300/80 bg-emerald-50/75 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-emerald-800">
+                      Mercado Pago
+                    </span>
+                  </div>
                   <p className="font-mono text-2xl font-extrabold tabular-nums text-slate-900">
                     {formatCentsToBrl(unlockPriceCents)}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[10px] text-emerald-800">
+                    Retorno auditado: {formatCentsToBrl(totalRecoverableCents)}
                   </p>
                 </div>
                 <div className="flex h-12 w-12 items-center justify-center rounded-md border border-zinc-200 bg-zinc-100">
@@ -391,6 +410,19 @@ export function PaywallBlurTable({
                     {paymentError}
                   </div>
                 )}
+
+                <div>
+                  <label className="block font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600">
+                    E-mail para comprovante Mercado Pago (opcional)
+                  </label>
+                  <input
+                    type="email"
+                    value={payerEmail}
+                    onChange={(e) => setPayerEmail(e.target.value)}
+                    placeholder="financeiro@escritorio.com.br"
+                    className="mt-1 w-full rounded-md border border-zinc-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-obsidian focus:bg-white focus:outline-none"
+                  />
+                </div>
 
                 {pixCopyPaste ? (
                   <div className="space-y-2.5 rounded-md border border-zinc-300 bg-zinc-100/70 p-3 text-[11px]">
@@ -437,16 +469,29 @@ export function PaywallBlurTable({
                         Aguardando confirmação automática do pagamento Pix...
                       </p>
                     )}
+                    {isLocalHost && onSimulatePixConfirm && (
+                      <button
+                        type="button"
+                        disabled={simulatingPix}
+                        onClick={() => void onSimulatePixConfirm()}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-300/80 bg-emerald-50/75 px-3 py-2 text-[11px] font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        {simulatingPix
+                          ? "Confirmando Pix local..."
+                          : "Já Paguei / Simular Confirmação Pix (Ambiente Local)"}
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <button
                     type="button"
-                    disabled={unlocking || cardLoading}
-                    onClick={() => void onCreateCheckout("MERCADOPAGO")}
+                    disabled={unlocking || cardLoading || simulatingPix}
+                    onClick={() => void onCreateCheckout("MERCADOPAGO", payerEmail)}
                     className="flex w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white shadow-2xs transition hover:bg-emerald-800 disabled:opacity-60"
                   >
                     <QrCode className="h-4 w-4" />
-                    {unlocking ? "Gerando QR Code Pix..." : "Gerar QR Code Pix (Mercado Pago)"}
+                    {unlocking ? "Gerando QR Code Pix..." : "Gerar QR Code Pix Instantâneo (Mercado Pago)"}
                   </button>
                 )}
 
@@ -460,14 +505,14 @@ export function PaywallBlurTable({
 
                 <button
                   type="button"
-                  disabled={cardLoading || unlocking}
-                  onClick={() => void onCreateCardCheckout()}
+                  disabled={cardLoading || unlocking || simulatingPix}
+                  onClick={() => void onCreateCardCheckout(payerEmail)}
                   className="flex w-full items-center justify-center gap-2 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-2 text-xs font-bold text-slate-800 transition hover:bg-zinc-200 disabled:opacity-60"
                 >
                   <CreditCard className="h-4 w-4 text-slate-700" />
                   {cardLoading
                     ? "Redirecionando ao Mercado Pago..."
-                    : "Pagar com Cartão de Crédito (até 12x)"}
+                    : "Pagar com Cartão de Crédito em até 12x (Checkout Pro)"}
                 </button>
               </div>
             </div>

@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Building2, LogIn, LogOut, Settings2, X } from "lucide-react";
+import { Building2, LogIn, LogOut, Settings2, Sparkles, X } from "lucide-react";
 import {
   AUTH_EVENT_NAME,
   AuthSession,
   OPEN_AUTH_MODAL_EVENT,
+  demoLoginTenant,
   getStoredAuthSession,
   loginTenant,
   registerTenant,
@@ -89,6 +90,19 @@ export function TenantAuthHeader() {
       setPassword("");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Falha na autenticação.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    try {
+      setLoading(true);
+      setErrorMsg(null);
+      await demoLoginTenant();
+      setAuthModalOpen(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Falha no acesso demo.");
     } finally {
       setLoading(false);
     }
@@ -255,6 +269,16 @@ export function TenantAuthHeader() {
                     : mode === "login"
                     ? "Entrar no Painel"
                     : "Criar Conta e Entrar"}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void handleDemoLogin()}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-500/35 bg-emerald-950/30 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-950/50 disabled:opacity-60"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Acesso Rápido: Entrar com Escritório Contábil Demo (1 Clique)
                 </button>
               </form>
 

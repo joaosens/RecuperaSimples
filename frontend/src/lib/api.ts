@@ -316,6 +316,17 @@ export async function registerTenant(params: {
   return data;
 }
 
+export async function demoLoginTenant(): Promise<AuthSession> {
+  const res = await fetch(`${API_BASE_URL}/api/auth/demo-login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) throw new Error(await parseErrorDetail(res));
+  const data = (await res.json()) as AuthSession;
+  saveAuthSession(data);
+  return data;
+}
+
 export async function updateTenantBranding(params: {
   firm_name: string;
   firm_cnpj: string;
@@ -385,6 +396,36 @@ export async function uploadAuditBatch(params: {
   return res.json();
 }
 
+export async function runSampleAudit(
+  sampleSlug: "drogaria" | "autopecas" | "bebidas",
+  params?: {
+    rbt12Cents?: number;
+    alreadySegregatedPisCofins?: boolean;
+    alreadySegregatedIcmsSt?: boolean;
+  }
+): Promise<CreateAuditUploadResponse> {
+  const body: Record<string, unknown> = {};
+  if (params?.rbt12Cents && params.rbt12Cents > 0) {
+    body.rbt12_cents = params.rbt12Cents;
+  }
+  if (typeof params?.alreadySegregatedPisCofins === "boolean") {
+    body.already_segregated_pis_cofins = params.alreadySegregatedPisCofins;
+  }
+  if (typeof params?.alreadySegregatedIcmsSt === "boolean") {
+    body.already_segregated_icms_st = params.alreadySegregatedIcmsSt;
+  }
+  const res = await fetch(
+    `${API_BASE_URL}/api/audits/run-sample/${encodeURIComponent(sampleSlug)}`,
+    {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(body),
+    }
+  );
+  if (!res.ok) throw new Error(await parseErrorDetail(res));
+  return res.json();
+}
+
 export async function getPublicAudit(
   token: string
 ): Promise<PublicAuditResponse> {
@@ -431,6 +472,26 @@ export async function createCardCheckout(
       body: JSON.stringify({
         ...(payerEmail?.trim() ? { payer_email: payerEmail.trim() } : {}),
       }),
+    }
+  );
+  if (!res.ok) throw new Error(await parseErrorDetail(res));
+  return res.json();
+}
+
+export async function simulatePixConfirmation(
+  token: string
+): Promise<{
+  public_token: string;
+  is_unlocked: boolean;
+  payment_status: string;
+  unlock_channel: string;
+  unlocked_at: string;
+}> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/public/audits/${encodeURIComponent(token)}/simulate-pix`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
     }
   );
   if (!res.ok) throw new Error(await parseErrorDetail(res));

@@ -8,7 +8,9 @@ import {
   Building2,
   CheckCircle2,
   FileCheck2,
+  Loader2,
   Lock,
+  Play,
   ShieldAlert,
   TrendingUp,
   Unlock,
@@ -24,6 +26,7 @@ import {
   fetchTenantPortfolio,
   getStoredAuthSession,
   listAudits,
+  runSampleAudit,
   uploadAuditBatch,
 } from "@/lib/api";
 import {
@@ -52,6 +55,9 @@ export default function HomePage() {
   const [files, setFiles] = useState<File[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
+  const [runningSample, setRunningSample] = useState<
+    "drogaria" | "autopecas" | "bebidas" | null
+  >(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [portfolio, setPortfolio] = useState<AuditListResponse | null>(null);
@@ -149,6 +155,27 @@ export default function HomePage() {
       setErrorMsg(err instanceof Error ? err.message : "Erro ao processar lote XML.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleRunSample = async (
+    slug: "drogaria" | "autopecas" | "bebidas"
+  ) => {
+    setErrorMsg(null);
+    try {
+      setRunningSample(slug);
+      const res = await runSampleAudit(slug, {
+        rbt12Cents: rbt12Cents > 0 ? rbt12Cents : undefined,
+        alreadySegregatedPisCofins: alreadySegPisCofins,
+        alreadySegregatedIcmsSt: alreadySegIcmsSt,
+      });
+      router.push(`/audits/${res.public_token}`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Erro ao executar lote de demonstração."
+      );
+    } finally {
+      setRunningSample(null);
     }
   };
 
@@ -291,7 +318,7 @@ export default function HomePage() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || runningSample !== null}
               className="flex w-full items-center justify-center gap-2 rounded-md bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-2xs transition hover:bg-emerald-800 disabled:opacity-60"
             >
               {submitting ? (
@@ -303,6 +330,58 @@ export default function HomePage() {
                 </>
               )}
             </button>
+
+            <div className="space-y-2 rounded-md border border-zinc-200 bg-zinc-100/80 p-3.5">
+              <p className="font-mono text-[11px] font-semibold text-slate-700">
+                Sem lote .ZIP no computador agora? Execute uma auditoria real com XMLs SEFAZ de demonstração:
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    {
+                      slug: "drogaria",
+                      label: "Testar Agora: Drogaria",
+                      meta: "35 NFC-es • 2 Canceladas",
+                    },
+                    {
+                      slug: "autopecas",
+                      label: "Testar Agora: Autopeças",
+                      meta: "25 XMLs • Mono + ST",
+                    },
+                    {
+                      slug: "bebidas",
+                      label: "Testar Agora: Bebidas",
+                      meta: "30 NFC-es • Lei 13.097",
+                    },
+                  ] as const
+                ).map((sample) => {
+                  const isRunning = runningSample === sample.slug;
+                  return (
+                    <button
+                      key={sample.slug}
+                      type="button"
+                      disabled={submitting || runningSample !== null}
+                      onClick={() => void handleRunSample(sample.slug)}
+                      className="flex items-start gap-2 rounded-sm border border-zinc-300 bg-white px-3 py-2 text-left transition hover:border-obsidian hover:bg-zinc-50 disabled:opacity-60"
+                    >
+                      {isRunning ? (
+                        <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700" />
+                      ) : (
+                        <Play className="mt-0.5 h-3.5 w-3.5 shrink-0 fill-current text-emerald-700" />
+                      )}
+                      <div>
+                        <span className="block text-xs font-semibold text-slate-800">
+                          {isRunning ? "Processando..." : sample.label}
+                        </span>
+                        <span className="block font-mono text-[10px] text-slate-500">
+                          {sample.meta}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </form>
         </div>
 
