@@ -1,134 +1,71 @@
 # RecuperaSimples XML
 
 ## Overview
-
-**RecuperaSimples XML** is a deterministic, high-throughput tax audit and credit recovery platform tailored for Brazilian commercial retailers under the **Simples Nacional (Annex I - Commerce)** regime. 
-
-Under Brazilian tax legislation (Complementary Law 123/2006), retailers frequently pay duplicate taxes by misclassifying revenues from products subject to **Monophasic PIS/COFINS** and **ICMS-ST (Tax Substitution)** as standard commerce sales in PGDAS-D declarations. RecuperaSimples automates the auditing of fiscal electronic invoice batches (**NF-e 55** and **NFC-e 65**), cross-referencing product NCM, CFOP, and CSOSN codes against statutory tax tables, recalculating effective marginal rates, applying SELIC benchmark corrections, and generating audit-ready PGDAS-D rectification workbooks (`.xlsx`) and white-label legal-technical reports (`.pdf`).
-
----
-
-## Core Architecture & Engineering Highlights
-
-```
-                    [ Next.js 14 Web Frontend ]
-                                 |
-                           (HTTPS / REST)
-                                 v
-                     [ FastAPI Application ]
-                                 |
-     +---------------------------+---------------------------+
-     |                           |                           |
-     v                           v                           v
-[ Zip & XXE Guard ]     [ Tax Recovery Engine ]     [ Export Engine ]
-- defusedxml parser     - Decimal Annex I Math      - OpenPyXL (PGDAS-D)
-- Zip bomb inspection   - Monophasic NCM Matcher    - ReportLab (PDF)
-- In-memory streaming   - SELIC Interest Rates      - White-Label Tenant
-     |                           |                           |
-     +---------------------------+---------------------------+
-                                 |
-                                 v
-               [ SQLModel Engine (PostgreSQL / SQLite) ]
-```
-
-### 1. Ingestion Pipeline & Defensive Parsing
-- **Streaming Zip Decompression Guard:** Prevents Zip Bomb / decompression exhaustion attacks by inspecting `zipfile.ZipFile` central headers before decompression, enforcing hard limits ($< 5,000$ files and $< 200\text{ MB}$ uncompressed).
-- **Defused XML Parsing:** Parses incoming SEFAZ XML documents strictly using `defusedxml.ElementTree` to neutralize XML External Entity (XXE) and entity expansion (Billion Laughs) vulnerabilities.
-- **Automated Expunction:** Filters out canceled invoices (`tp_nf`, `cStat != 100`) and out-of-scope operation types before calculation.
-
-### 2. Deterministic Tax Recovery Engine
-- **Strict Integer Cent Storage (`Zero-Float` Policy):** All monetary values in transit and at rest are modeled as integer cents (`int` / `BIGINT`, e.g., R$ 180,000.00 = `18000000`).
-- **High-Precision Decimal Arithmetic:** Intermediate calculations for effective tax rates (Annex I brackets 1 through 6) and revenue-sharing splits (PIS, COFINS, ICMS) execute via Python's `decimal.Decimal` with 28-digit precision, rounded strictly via `ROUND_HALF_UP`.
-- **Statutory Catalog Lookup:** Matches NCMs using prefix-tree indexing across high-volume retail sectors (pharmaceuticals, auto parts, beverage distributors, fuel retailers, perfumeries).
-
-### 3. Multi-Tenancy & Paywall Verification
-- Custom HMAC-SHA256 / PBKDF2 authentication with isolated tenant domains.
-- Integration with instant payment webhooks (Mercado Pago PIX) featuring payload signature validation and automated dossier state transitions (`LOCKED` -> `PAID`).
-
----
+RecuperaSimples XML is a high‑throughput, deterministic platform that audits electronic fiscal invoice batches (NF‑e/NFC‑e) for Brazilian retailers under the Simples Nacional (Annex I – Commerce) regime. It detects mis‑allocated revenues, recalculates effective tax rates, applies SELIC correction factors and produces audit‑ready PGDAS‑D rectification workbooks (XLSX) and legal reports (PDF). The solution eliminates costly manual audits and unlocks hidden PIS/COFINS Monophase and ICMS‑ST credits.
 
 ## Tech Stack
+- **Backend**: FastAPI (Python 3.11), SQLModel, Pydantic Settings, JWT HS256 authentication, PBKDF2‑SHA256 password hashing.
+- **Database**: PostgreSQL (production) with fallback to SQLite for local development.
+- **Frontend**: Next.js 14 (React 18) with TypeScript, TailwindCSS, QR‑code generation.
+- **Containerisation**: Docker Compose (prod and dev profiles).
+- **Security**: defusedxml for XML parsing, custom zip‑guard preventing XXE and zip‑bomb attacks, strict CORS handling.
+- **Financial Precision**: All monetary values stored as integer cents; calculations performed with `decimal.Decimal` (≥28‑digit precision) and rounded using `ROUND_HALF_UP`.
+- **Payments**: Mercado Pago integration (webhook verification, paywall for audit unlocking).
 
-### Backend
-- **Runtime:** Python 3.11+
-- **Framework:** FastAPI (RESTful API, Async Lifespan)
-- **ORM & Data Layer:** SQLModel (SQLAlchemy 2.0 core), Alembic migrations, PostgreSQL / SQLite (zero-config local runtime)
-- **Security & XML:** `defusedxml`, PBKDF2-HMAC-SHA256 password hashing, HS256 JWT tokens
-- **Document Generation:** `openpyxl` (XLSX PGDAS-D rectification matrix), `reportlab` (technical audit briefs)
+## Architecture & Core Features
+1. **API Gateway (FastAPI)**
+   - CORS middleware configurable via `CORS_ORIGINS`.
+   - Lifespan event seeds NCM tax rules and validates Mercado Pago webhook secret.
+   - Routes: authentication, audit case management, export generation, NCM tools, payments.
+2. **Security Layer**
+   - `zip_guard` validates uploaded ZIP files: max 5 000 entries, max uncompressed size defined by `MAX_ZIP_UNCOMPRESSED_MB`.
+   - XML parsing via `defusedxml.ElementTree` eliminates external entity attacks.
+3. **Tax Recovery Engine**
+   - `modules.simples_recovery_engine.calculator` executes deterministic Simples Nacional calculations using Annex I tables and SELIC factors.
+   - NCM classification (`monofasico_catalog`) and rule‑based tax sharing (ICMS, COFINS, PIS).
+4. **Export Engine**
+   - Generates XLSX workbooks with detailed tax breakdowns.
+   - Generates PDF legal reports using templating (not shown but referenced).
+5. **Authentication & Multi‑Tenant Isolation**
+   - JWT tokens signed with `JWT_SECRET_KEY`.
+   - Demo tenant/user auto‑seeded for quick onboarding.
+6. **Data Persistence**
+   - SQLModel models (`AuditCase`, `AuditedInvoice`, `AuditedSaleItem`, `AccountingTenant`, `NcmTaxRule`).
+   - SQLite used for CI/tests; PostgreSQL for production with migration‑safe column additions.
+7. **Developer Tooling**
+   - `scripts/generate_fiscal_fixtures.py` creates deterministic ZIP/XML batches for testing.
+   - Comprehensive unit tests (`backend/tests`) covering Annex I math, SELIC factor, XML parsing, and audit calculation.
 
-### Frontend
-- **Framework:** Next.js 14 (App Router)
-- **Language:** TypeScript 5 (Strict Mode)
-- **Styling:** Tailwind CSS (Custom industrial/high-contrast design system)
-- **UI Components & Icons:** Lucide React, Canvas QR Code rendering
-
-### Infrastructure
-- **Containers:** Multi-stage Dockerfiles (Alpine/Debian-slim base images)
-- **Orchestration:** Docker Compose (development and production targets)
-
----
-
-## Project Structure
-
-```text
-├── backend/
-│   ├── app/
-│   │   ├── api/                  # FastAPI router endpoints (audits, auth, exports, payments)
-│   │   ├── models/               # SQLModel entities (AuditCase, Invoices, Tenant, Rules)
-│   │   ├── modules/
-│   │   │   ├── simples_recovery/ # Annex I effective rate engine & SELIC calculator
-│   │   │   ├── tax_knowledge/    # NCM catalog & legal base mappings
-│   │   │   └── xml_batch_ingest/ # Zip guard, defused parser & SEFAZ normalization
-│   │   ├── schemas/              # Pydantic request/response transfer models
-│   │   └── services_audit.py     # Core audit orchestrator
-│   └── tests/                    # Deterministic test suite for fiscal calculations
-├── frontend/
-│   ├── src/app/                  # Next.js 14 pages and layouts
-│   └── tailwind.config.ts        # Design tokens
-├── sample_batches/               # Seed fiscal fixtures (Pharmacies, Auto Parts, Beverages)
-└── docker-compose.yml            # Local development orchestration
-```
-
----
-
-## Quickstart
-
-### Prerequisites
-- Docker and Docker Compose, or Python 3.11+ and Node.js 18+.
-
-### Running via Docker Compose
-
+## Quick Setup (Development)
 ```bash
-# Clone the repository
-git clone https://github.com/your-org/recuperasimples.git
-cd recuperasimples
+# Clone repository
+git clone https://github.com/yourorg/recuperasimples-xml.git && cd recuperasimples-xml
 
-# Boot backend and frontend services
-docker compose up --build
+# Environment variables (example .env)
+cat > .env <<EOF
+POSTGRES_DB=recuperasimples
+POSTGRES_USER=recuperasimples
+POSTGRES_PASSWORD=recuperasimples
+JWT_SECRET_KEY=supersecretkey
+MERCADOPAGO_WEBHOOK_SECRET=your_webhook_secret
+UNLOCK_PRICE_CENTS=100
+EOF
+
+# Start containers (SQLite backend by default)
+docker compose up -d --build
+
+# Backend API (available at http://localhost:8000)
+# Frontend (available at http://localhost:3000)
+
+# Run tests
+cd backend && pytest -q
 ```
-- Frontend: `http://localhost:3000`
-- Backend API: `http://localhost:8000`
-- Interactive API Docs: `http://localhost:8000/docs`
 
-### Local Manual Setup
+## Production Deployment
+- Use `docker-compose.prod.yml` to spin up PostgreSQL and the FastAPI container.
+- Configure external TLS termination (e.g., Traefik) and set `APP_DOMAIN` / `API_DOMAIN` to public hostnames.
+- Provide real Mercado Pago credentials and enable webhook verification.
+- Ensure `MAX_ZIP_UNCOMPRESSED_MB` and `MAX_ZIP_FILES` reflect infrastructure limits.
 
-1. **Backend:**
-   ```bash
-   cd backend
-   python -m venv .venv && source .venv/bin/activate
-   pip install -r requirements.txt
-   uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --reload
-   ```
-
-2. **Frontend:**
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-
-3. **Run Test Suite:**
-   ```bash
-   cd backend
-   pytest -v tests/
-   ```
+---
+*All financial calculations are performed in integer cents with decimal‑based rounding to guarantee regulatory compliance and avoid floating‑point errors.*
